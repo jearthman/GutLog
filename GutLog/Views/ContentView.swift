@@ -106,7 +106,18 @@ struct ContentView: View {
     }
 
     private var captureButtonsSection: some View {
-        VStack(spacing: 18) {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform")
+                    .font(.caption.weight(.semibold))
+                Text("Tap to speak")
+                    .font(.caption.weight(.semibold))
+                    .tracking(0.4)
+            }
+            .foregroundStyle(palette.inkTertiary)
+            .padding(.leading, 8)
+            .padding(.bottom, -6)
+
             ForEach(EntryCategory.allCases) { category in
                 CategoryVoiceCard(category: category) {
                     let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -198,7 +209,7 @@ private struct CategoryVoiceCard: View {
         let accent = category.accentColor(for: colorScheme)
 
         Button(action: action) {
-            HStack(spacing: 16) {
+            HStack(spacing: 18) {
                 ClayIconMedallion(
                     fill: category.badgeFill(for: colorScheme),
                     iconColor: accent,
@@ -207,20 +218,11 @@ private struct CategoryVoiceCard: View {
                     cornerRadius: 18
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(category.title)
-                        .font(.system(.title3, design: .rounded, weight: .bold))
-                        .foregroundStyle(palette.inkPrimary)
-
-                    Text(category.subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(palette.inkSecondary)
-                        .lineLimit(1)
-                }
+                Text(category.title)
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .foregroundStyle(palette.inkPrimary)
 
                 Spacer()
-
-                ClayOrb(color: accent, systemImage: "mic.fill", size: 48)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 18)
