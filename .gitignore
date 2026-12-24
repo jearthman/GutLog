@@ -22,3 +22,7 @@ build/
 *.dSYM
 timeline.xctimeline
 playground.xcworkspace
+
+# Blood build artifacts
+.blood/
+dist/

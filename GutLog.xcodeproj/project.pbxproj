@@ -8,10 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		A10000012D00000100000001 /* FluidAudioASR in Frameworks */ = {isa = PBXBuildFile; productRef = A10000022D00000100000001 /* FluidAudioASR */; };
+		A10000132D00000100000001 /* GutLogCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000142D00000100000001 /* GutLogCore.xcframework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A10000032D00000100000001 /* GutLog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GutLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000142D00000100000001 /* GutLogCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = GutLogCore.xcframework; path = Generated/GutLogCore.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -28,6 +30,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000012D00000100000001 /* FluidAudioASR in Frameworks */,
+				A10000132D00000100000001 /* GutLogCore.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -38,6 +41,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000042D00000100000001 /* GutLog */,
+				A10000142D00000100000001 /* GutLogCore.xcframework */,
 				A10000072D00000100000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -86,7 +90,7 @@
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					A10000082D00000100000001 /* GutLog */ = {
+					A10000082D00000100000001 = {
 						CreatedOnToolsVersion = 16.0;
 						DevelopmentTeam = W3DU54T5CZ;
 						ProvisioningStyle = Automatic;
@@ -265,6 +269,10 @@
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = W3DU54T5CZ;
 				ENABLE_PREVIEWS = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Generated",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GutLog records your voice notes so Parakeet can transcribe your meals, symptoms, and bowel logs privately on-device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -295,6 +303,10 @@
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = W3DU54T5CZ;
 				ENABLE_PREVIEWS = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Generated",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GutLog records your voice notes so Parakeet can transcribe your meals, symptoms, and bowel logs privately on-device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

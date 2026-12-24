@@ -1,5 +1,4 @@
 import Foundation
-import SwiftData
 import SwiftUI
 
 enum EntryCategory: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -62,7 +61,7 @@ enum EntryCategory: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-enum ParakeetModelChoice: String, CaseIterable, Identifiable, Sendable {
+enum ParakeetModelChoice: String, CaseIterable, Codable, Identifiable, Sendable {
     case redux
     case v2
     case v3
@@ -98,7 +97,7 @@ enum ParakeetModelChoice: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum PolishStyle: String, CaseIterable, Identifiable, Sendable {
+enum PolishStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case conciseJournal
     case naturalNote
 
@@ -119,100 +118,48 @@ enum PolishStyle: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-@Model
-final class JournalEntry {
-    var id: UUID
-    var createdAt: Date
-    var categoryRaw: String
+/// Thin Swift view DTO decoded directly from Blood `gutcore.JournalEntry`.
+struct JournalEntry: Identifiable, Codable, Equatable, Sendable {
+    var id: String
+    var createdAt: Int64
+    var category: EntryCategory
     var polishedText: String
     var rawTranscript: String
     var tags: [String]
     var severity: Int?
     var bristolScale: Int?
-    var audioDuration: TimeInterval
+    var audioDuration: Double
     var usedLocalLLM: Bool
     var asrModelName: String
 
-    init(
-        id: UUID = UUID(),
-        createdAt: Date = .now,
-        category: EntryCategory,
-        polishedText: String,
-        rawTranscript: String,
-        tags: [String] = [],
-        severity: Int? = nil,
-        bristolScale: Int? = nil,
-        audioDuration: TimeInterval = 0,
-        usedLocalLLM: Bool = false,
-        asrModelName: String = ParakeetModelChoice.redux.displayName
-    ) {
-        self.id = id
-        self.createdAt = createdAt
-        self.categoryRaw = category.rawValue
-        self.polishedText = polishedText
-        self.rawTranscript = rawTranscript
-        self.tags = tags
-        self.severity = severity
-        self.bristolScale = bristolScale
-        self.audioDuration = audioDuration
-        self.usedLocalLLM = usedLocalLLM
-        self.asrModelName = asrModelName
-    }
-
-    var category: EntryCategory {
-        get { EntryCategory(rawValue: categoryRaw) ?? .meal }
-        set { categoryRaw = newValue.rawValue }
+    var createdDate: Date {
+        get { Date(timeIntervalSince1970: TimeInterval(createdAt)) }
+        set { createdAt = Int64(newValue.timeIntervalSince1970.rounded()) }
     }
 }
 
-@MainActor
-@Observable
-final class AppPreferences {
-    private enum Keys {
-        static let parakeetModel = "gutlog.parakeetModel"
-        static let enableLocalLLM = "gutlog.enableLocalLLM"
-        static let polishStyle = "gutlog.polishStyle"
-        static let autoSave = "gutlog.autoSave"
-    }
+/// Persisted preferences owned by Blood `gutcore.AppPreferences`.
+struct AppPreferences: Codable, Equatable, Sendable {
+    var selectedParakeetModel: ParakeetModelChoice = .redux
+    var enableLocalLLMPolish: Bool = true
+    var polishStyle: PolishStyle = .conciseJournal
+    var autoSaveAfterRecording: Bool = false
+}
 
-    var selectedParakeetModel: ParakeetModelChoice {
-        didSet { UserDefaults.standard.set(selectedParakeetModel.rawValue, forKey: Keys.parakeetModel) }
-    }
+/// Snapshot decoded directly from Blood `gutcore.JournalSnapshot`.
+struct JournalSnapshot: Codable, Equatable, Sendable {
+    var entries: [JournalEntry]
+    var totalCount: Int
+    var todayCount: Int
+    var preferences: AppPreferences
+    var engineVersion: String
+}
 
-    var enableLocalLLMPolish: Bool {
-        didSet { UserDefaults.standard.set(enableLocalLLMPolish, forKey: Keys.enableLocalLLM) }
-    }
-
-    var polishStyle: PolishStyle {
-        didSet { UserDefaults.standard.set(polishStyle.rawValue, forKey: Keys.polishStyle) }
-    }
-
-    var autoSaveAfterRecording: Bool {
-        didSet { UserDefaults.standard.set(autoSaveAfterRecording, forKey: Keys.autoSave) }
-    }
-
-    init() {
-        let defaults = UserDefaults.standard
-        if let rawModel = defaults.string(forKey: Keys.parakeetModel),
-           let parsed = ParakeetModelChoice(rawValue: rawModel) {
-            self.selectedParakeetModel = parsed
-        } else {
-            self.selectedParakeetModel = .redux
-        }
-
-        if defaults.object(forKey: Keys.enableLocalLLM) != nil {
-            self.enableLocalLLMPolish = defaults.bool(forKey: Keys.enableLocalLLM)
-        } else {
-            self.enableLocalLLMPolish = true
-        }
-
-        if let rawStyle = defaults.string(forKey: Keys.polishStyle),
-           let parsed = PolishStyle(rawValue: rawStyle) {
-            self.polishStyle = parsed
-        } else {
-            self.polishStyle = .conciseJournal
-        }
-
-        self.autoSaveAfterRecording = defaults.bool(forKey: Keys.autoSave)
-    }
+/// Polished draft decoded from Blood `gutcore.PolishedDraft` or Apple Intelligence.
+struct PolishedEntryResult: Codable, Equatable, Sendable {
+    let polishedText: String
+    let tags: [String]
+    let severity: Int?
+    let bristolScale: Int?
+    let usedLocalLLM: Bool
 }

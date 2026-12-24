@@ -1,0 +1,40 @@
+namespace gutffi
+
+test "FFI session open, polish, add, read state, export, delete, close" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gutlog-ffi-")?
+        defer std.r#test.TempDir.close(move tmp)?
+
+        let dir_bytes = std.bytes.of_str(tmp.path())
+        let handle = gutlog_open(dir_bytes.view_of())
+        assert handle != 0u64
+
+        // Test pure polish export
+        let cat_bytes = std.bytes.of_str("bowelMovement")
+        let tr_bytes = std.bytes.of_str("um bristol 4 and normal")
+        let buf: Vec<u8> = Vec.with_capacity<u8>(4096u64)
+        for _ in 0..4096 { buf.push(0u8) }
+        let n_pol = gutlog_polish_transcript(cat_bytes.view_of(), tr_bytes.view_of(), mut buf.items.slice_mut(0u64, 4096u64))
+        assert n_pol > 0u64
+        let pol_str = std.text.from_utf8_slice(buf.view_of()[0u64..n_pol])?
+        assert pol_str.contains("\"bristolScale\":4")
+
+        // Add entry via FFI
+        let add_payload = "{\"id\":\"ffi-1\",\"createdAt\":1700000100,\"category\":\"meal\",\"polishedText\":\"Avocado toast and espresso.\",\"rawTranscript\":\"avocado toast and espresso\",\"tags\":[\"coffee\"],\"audioDuration\":3.2,\"usedLocalLLM\":true,\"asrModelName\":\"Parakeet Redux\"}"
+        let add_bytes = std.bytes.of_str(add_payload)
+        assert gutlog_add_entry(handle, add_bytes.view_of())
+
+        // Read state JSON
+        let empty_filter: Vec<u8> = []
+        let n_state = gutlog_state_json(handle, empty_filter.view_of(), 1700000000, mut buf.items.slice_mut(0u64, 4096u64))
+        assert n_state > 0u64
+        let state_str = std.text.from_utf8_slice(buf.view_of()[0u64..n_state])?
+        assert state_str.contains("Avocado toast and espresso.")
+        assert state_str.contains("\"todayCount\":1")
+
+        // Delete entry
+        let id_bytes = std.bytes.of_str("ffi-1")
+        assert gutlog_delete_entry(handle, id_bytes.view_of())
+        assert gutlog_close(handle)
+    }
+}

@@ -1,0 +1,538 @@
+namespace gutcore
+
+/// Typed persistence service isolating all journal I/O behind a swappable Blood effect.
+pub shareable service JournalStore {
+    fn load_entries() -> Vec<JournalEntry> fails { std.sys.IoError }
+    fn save_entries(entries: Vec<JournalEntry>) fails { std.sys.IoError }
+    fn load_preferences() -> AppPreferences fails { std.sys.IoError }
+    fn save_preferences(prefs: AppPreferences) fails { std.sys.IoError }
+}
+
+priv fn push_json_str_vec(mut b: std.bytes.Bytes, items: [str]) {
+    b.push_str("[")
+    for i in 0..items.len() {
+        if i > 0u64 { b.push_str(",") }
+        b.push_str(std.json.encode(items[i]))
+    }
+    b.push_str("]")
+}
+
+pub fn encode_entry_json_into(mut b: std.bytes.Bytes, e: JournalEntry) {
+    b.push_str("{\"id\":")
+    b.push_str(std.json.encode(e.id))
+    b.push_str(",\"createdAt\":")
+    b.push_i64(e.created_at)
+    b.push_str(",\"category\":")
+    b.push_str(std.json.encode(EntryCategory.as_str(e.category)))
+    b.push_str(",\"polishedText\":")
+    b.push_str(std.json.encode(e.polished_text))
+    b.push_str(",\"rawTranscript\":")
+    b.push_str(std.json.encode(e.raw_transcript))
+    b.push_str(",\"tags\":")
+    push_json_str_vec(mut b, e.tags)
+    if e.severity is .Some(sev) {
+        b.push_str(",\"severity\":")
+        b.push_u64(sev.to_u64())
+    }
+    if e.bristol_scale is .Some(bristol) {
+        b.push_str(",\"bristolScale\":")
+        b.push_u64(bristol.to_u64())
+    }
+    b.push_str(",\"audioDuration\":")
+    b.push_str(std.json.encode(e.audio_duration))
+    b.push_str(",\"usedLocalLLM\":")
+    b.push_str(if e.used_local_llm { "true" } else { "false" })
+    b.push_str(",\"asrModelName\":")
+    b.push_str(std.json.encode(e.asr_model_name))
+    b.push_str("}")
+}
+
+pub fn encode_entries_json(entries: [JournalEntry]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str("[")
+    for i in 0..entries.len() {
+        if i > 0u64 { b.push_str(",") }
+        encode_entry_json_into(mut b, entries[i])
+    }
+    b.push_str("]")
+    b.to_str() ?? "[]"
+}
+
+pub fn encode_preferences_json(p: AppPreferences) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str("{\"selectedParakeetModel\":")
+    b.push_str(std.json.encode(ParakeetModel.as_str(p.selected_parakeet_model)))
+    b.push_str(",\"enableLocalLLMPolish\":")
+    b.push_str(if p.enable_local_llm_polish { "true" } else { "false" })
+    b.push_str(",\"polishStyle\":")
+    b.push_str(std.json.encode(PolishStyle.as_str(p.polish_style)))
+    b.push_str(",\"autoSaveAfterRecording\":")
+    b.push_str(if p.auto_save_after_recording { "true" } else { "false" })
+    b.push_str("}")
+    b.to_str() ?? "{}"
+}
+
+pub fn encode_polished_draft_json(d: PolishedDraft) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str("{\"polishedText\":")
+    b.push_str(std.json.encode(d.polished_text))
+    b.push_str(",\"tags\":")
+    push_json_str_vec(mut b, d.tags)
+    if d.severity is .Some(sev) {
+        b.push_str(",\"severity\":")
+        b.push_u64(sev.to_u64())
+    }
+    if d.bristol_scale is .Some(bristol) {
+        b.push_str(",\"bristolScale\":")
+        b.push_u64(bristol.to_u64())
+    }
+    b.push_str(",\"usedLocalLLM\":")
+    b.push_str(if d.used_local_llm { "true" } else { "false" })
+    b.push_str("}")
+    b.to_str() ?? "{}"
+}
+
+pub fn encode_snapshot_json(snap: JournalSnapshot) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str("{\"entries\":")
+    b.push_str(encode_entries_json(snap.entries))
+    b.push_str(",\"totalCount\":")
+    b.push_u64(snap.total_count)
+    b.push_str(",\"todayCount\":")
+    b.push_u64(snap.today_count)
+    b.push_str(",\"preferences\":")
+    b.push_str(encode_preferences_json(snap.preferences))
+    b.push_str(",\"engineVersion\":")
+    b.push_str(std.json.encode(snap.engine_version))
+    b.push_str("}")
+    b.to_str() ?? "{}"
+}
+
+priv fn json_as_str(val: std.json.Value) -> Option<str> {
+    match val {
+        .Str { value } => .Some(value.clone())
+        _ => .None
+    }
+}
+
+priv fn json_as_i64(val: std.json.Value) -> Option<i64> {
+    match val {
+        .Number { value } => (try std.num.parse_i64(value.text)).ok()
+        _ => .None
+    }
+}
+
+priv fn json_as_u8(val: std.json.Value) -> Option<u8> {
+    match val {
+        .Number { value } => {
+            if (try std.num.parse_u64(value.text)).ok() is .Some(n) {
+                if n <= 255u64 { return .Some(n.to_u8()) }
+            }
+            .None
+        }
+        _ => .None
+    }
+}
+
+priv fn json_as_f64(val: std.json.Value) -> Option<f64> {
+    match val {
+        .Number { value } => (try std.num.parse_f64(value.text)).ok()
+        _ => .None
+    }
+}
+
+priv fn json_as_bool(val: std.json.Value) -> Option<bool> {
+    match val {
+        .Bool { value } => .Some(value)
+        _ => .None
+    }
+}
+
+priv fn json_as_str_vec(val: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    match val {
+        .List { items } => {
+            for i in 0..items.len() {
+                if json_as_str(items[i]) is .Some(s) {
+                    out.push(move s)
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+pub fn decode_entry_value(val: std.json.Value) -> Option<JournalEntry> {
+    match val {
+        .Object { keys, values } => {
+            let id = ""
+            let created_at: i64 = 0
+            let category: EntryCategory = .Meal
+            let polished_text = ""
+            let raw_transcript = ""
+            let tags: Vec<str> = []
+            let severity: Option<u8> = .None
+            let bristol_scale: Option<u8> = .None
+            let audio_duration: f64 = 0.0
+            let used_local_llm = false
+            let asr_model_name = "Parakeet Redux"
+
+            for i in 0..keys.len() {
+                let k = keys[i]
+                if k == "id" {
+                    if json_as_str(values[i]) is .Some(v) { id = move v }
+                } else if k == "createdAt" {
+                    if json_as_i64(values[i]) is .Some(v) { created_at = v }
+                } else if k == "category" {
+                    if json_as_str(values[i]) is .Some(v) {
+                        if EntryCategory.from_str(v) is .Some(c) { category = c }
+                    }
+                } else if k == "polishedText" {
+                    if json_as_str(values[i]) is .Some(v) { polished_text = move v }
+                } else if k == "rawTranscript" {
+                    if json_as_str(values[i]) is .Some(v) { raw_transcript = move v }
+                } else if k == "tags" {
+                    tags = normalize_tags(json_as_str_vec(values[i]))
+                } else if k == "severity" {
+                    severity = json_as_u8(values[i])
+                } else if k == "bristolScale" {
+                    bristol_scale = json_as_u8(values[i])
+                } else if k == "audioDuration" {
+                    if json_as_f64(values[i]) is .Some(v) { audio_duration = v }
+                } else if k == "usedLocalLLM" {
+                    if json_as_bool(values[i]) is .Some(v) { used_local_llm = v }
+                } else if k == "asrModelName" {
+                    if json_as_str(values[i]) is .Some(v) { asr_model_name = move v }
+                }
+            }
+
+            let trimmed_text = polished_text.trim()
+            if trimmed_text.is_empty() { return .None }
+
+            let clean_raw = raw_transcript.trim()
+            let final_raw = if clean_raw.is_empty() { trimmed_text.clone() } else { move clean_raw }
+
+            .Some(JournalEntry {
+                id
+                created_at
+                category
+                polished_text: move trimmed_text
+                raw_transcript: move final_raw
+                tags
+                severity: sanitize_severity(category, severity)
+                bristol_scale: sanitize_bristol(category, bristol_scale)
+                audio_duration
+                used_local_llm
+                asr_model_name
+            })
+        }
+        _ => .None
+    }
+}
+
+pub fn decode_entry_json(raw: str) -> Option<JournalEntry> {
+    let val = (try std.json.Value.parse(raw.trim())).ok()
+    match val {
+        .Some(v) => decode_entry_value(v)
+        .None => .None
+    }
+}
+
+pub fn decode_entries_json(raw: str) -> Vec<JournalEntry> fails { std.Malformed } {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() { return [] }
+    let root = try { std.json.Value.parse(trimmed)? } catch {
+        std.json.Bad { .. } => fail std.Malformed { at: 0u64 }
+    }
+    let out: Vec<JournalEntry> = []
+    match root {
+        .List { items } => {
+            for i in 0..items.len() {
+                if decode_entry_value(items[i]) is .Some(entry) {
+                    out.push(move entry)
+                }
+            }
+            sort_entries_newest_first(mut out)
+            out
+        }
+        _ => fail std.Malformed { at: 0u64 }
+    }
+}
+
+pub fn decode_preferences_json(raw: str) -> AppPreferences {
+    let defaults = AppPreferences {}
+    let trimmed = raw.trim()
+    if trimmed.is_empty() { return defaults }
+    let parsed = (try std.json.Value.parse(trimmed)).ok()
+    match parsed {
+        .Some(.Object { keys, values }) => {
+            let p = AppPreferences {}
+            for i in 0..keys.len() {
+                let k = keys[i]
+                if k == "selectedParakeetModel" {
+                    if json_as_str(values[i]) is .Some(v) {
+                        p.selected_parakeet_model = ParakeetModel.from_str(v)
+                    }
+                } else if k == "enableLocalLLMPolish" {
+                    if json_as_bool(values[i]) is .Some(v) {
+                        p.enable_local_llm_polish = v
+                    }
+                } else if k == "polishStyle" {
+                    if json_as_str(values[i]) is .Some(v) {
+                        p.polish_style = PolishStyle.from_str(v)
+                    }
+                } else if k == "autoSaveAfterRecording" {
+                    if json_as_bool(values[i]) is .Some(v) {
+                        p.auto_save_after_recording = v
+                    }
+                }
+            }
+            p
+        }
+        _ => defaults
+    }
+}
+
+/// Sorts entries descending by `created_at` (newest first), breaking ties by `id`.
+pub fn sort_entries_newest_first(mut entries: Vec<JournalEntry>) {
+    entries.sort_by { a, b =>
+        if a.created_at > b.created_at {
+            std.Ordering.Less
+        } else if a.created_at < b.created_at {
+            std.Ordering.Greater
+        } else if a.id > b.id {
+            std.Ordering.Less
+        } else if a.id < b.id {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    }
+}
+
+/// Builds a filtered `JournalSnapshot` ready for rendering.
+pub fn build_snapshot(
+    entries: [JournalEntry],
+    prefs: AppPreferences,
+    filter: Option<EntryCategory>,
+    today_start_epoch: i64,
+) -> JournalSnapshot {
+    let filtered: Vec<JournalEntry> = []
+    let today_count: u64 = 0u64
+
+    for e in entries {
+        if e.created_at >= today_start_epoch {
+            today_count += 1u64
+        }
+        let matches = match filter {
+            .None => true
+            .Some(cat) => e.category == cat
+        }
+        if matches {
+            filtered.push(e.clone())
+        }
+    }
+    sort_entries_newest_first(mut filtered)
+
+    JournalSnapshot {
+        entries: move filtered
+        total_count: entries.len()
+        today_count
+        preferences: prefs
+        engine_version: "Blood 0.0.20 (gutcore ${SCHEMA_VERSION})"
+    }
+}
+
+/// Exports entries to clean Markdown (pure function).
+pub fn export_markdown(entries: [JournalEntry]) -> str {
+    let sorted: Vec<JournalEntry> = []
+    for e in entries {
+        sorted.push(e.clone())
+    }
+    sort_entries_newest_first(mut sorted)
+
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str("# GutLog Journal Export\n\n")
+    if sorted.is_empty() {
+        b.push_str("_No entries logged yet._\n")
+        return b.to_str() ?? "# GutLog Journal Export\n"
+    }
+
+    for e in sorted {
+        b.push_str("- **")
+        b.push_str(EntryCategory.short_title(e.category))
+        b.push_str("** (epoch ")
+        b.push_i64(e.created_at)
+        b.push_str("): ")
+        b.push_str(e.polished_text)
+
+        let meta: Vec<str> = []
+        if e.bristol_scale is .Some(br) {
+            meta.push("Bristol ${br}")
+        }
+        if e.severity is .Some(sv) {
+            meta.push("Severity ${sv}/5")
+        }
+        for t in e.tags {
+            meta.push("#${t}")
+        }
+        if !meta.is_empty() {
+            b.push_str(" _(")
+            b.push_str(std.text.join(meta, " · "))
+            b.push_str(")_")
+        }
+        b.push_str("\n")
+    }
+    b.to_str() ?? "# GutLog Journal Export\n"
+}
+
+/// Atomic JSON filesystem-backed `JournalStore` layer (`<data_dir>/entries.json` + `preferences.json`).
+pub layer JournalStore.File(data_dir: str): JournalStore needs { std.sys.Fs } {
+    fn load_entries() -> Vec<JournalEntry> fails { std.sys.IoError } {
+        let path = std.path.join(data_dir, "entries.json")
+        if !std.sys.Fs.exists(path)? {
+            return []
+        }
+        let raw = try { std.sys.Fs.read_text(path)? } catch {
+            std.Malformed { .. } => return []
+            e => fail e
+        }
+        try { decode_entries_json(raw)? } catch {
+            std.Malformed { .. } => []
+        }
+    }
+
+    fn save_entries(entries: Vec<JournalEntry>) fails { std.sys.IoError } {
+        std.sys.Fs.make_dir_all(data_dir)?
+        let path = std.path.join(data_dir, "entries.json")
+        let encoded = encode_entries_json(entries)
+        std.sys.Fs.write_atomic(path, encoded)?
+    }
+
+    fn load_preferences() -> AppPreferences fails { std.sys.IoError } {
+        let path = std.path.join(data_dir, "preferences.json")
+        if !std.sys.Fs.exists(path)? {
+            return AppPreferences {}
+        }
+        let raw = try { std.sys.Fs.read_text(path)? } catch {
+            std.Malformed { .. } => return AppPreferences {}
+            e => fail e
+        }
+        decode_preferences_json(raw)
+    }
+
+    fn save_preferences(prefs: AppPreferences) fails { std.sys.IoError } {
+        std.sys.Fs.make_dir_all(data_dir)?
+        let path = std.path.join(data_dir, "preferences.json")
+        let encoded = encode_preferences_json(prefs)
+        std.sys.Fs.write_atomic(path, encoded)?
+    }
+}
+
+priv struct MemoryJournalData {
+    entries: Vec<JournalEntry> = []
+    preferences: AppPreferences = AppPreferences {}
+}
+
+/// Deterministic in-memory `JournalStore` layer for instant, zero-I/O Blood tests.
+pub layer JournalStore.Memory: JournalStore {
+    let state: Shared<Mutex<MemoryJournalData>> = Shared.new_mutex<MemoryJournalData>(MemoryJournalData {})
+
+    fn load_entries() -> Vec<JournalEntry> fails { std.sys.IoError } {
+        Shared.with_mutex(state, { st => st.entries.clone() })
+    }
+
+    fn save_entries(entries: Vec<JournalEntry>) fails { std.sys.IoError } {
+        Shared.with_mutex(state, { mut st => st.entries = entries.clone() })
+    }
+
+    fn load_preferences() -> AppPreferences fails { std.sys.IoError } {
+        Shared.with_mutex(state, { st => st.preferences })
+    }
+
+    fn save_preferences(prefs: AppPreferences) fails { std.sys.IoError } {
+        Shared.with_mutex(state, { mut st => st.preferences = prefs })
+    }
+}
+
+/// Adds a validated entry into `JournalStore`, enforcing refinement types and newest-first order.
+pub fn add_entry(entry: JournalEntry) -> JournalEntry
+    needs { JournalStore }
+    fails { std.sys.IoError }
+{
+    let entries = JournalStore.load_entries()?
+    let clean = JournalEntry {
+        id: entry.id.clone()
+        created_at: entry.created_at
+        category: entry.category
+        polished_text: entry.polished_text.trim()
+        raw_transcript: entry.raw_transcript.trim()
+        tags: normalize_tags(entry.tags)
+        severity: sanitize_severity(entry.category, entry.severity)
+        bristol_scale: sanitize_bristol(entry.category, entry.bristol_scale)
+        audio_duration: entry.audio_duration
+        used_local_llm: entry.used_local_llm
+        asr_model_name: entry.asr_model_name.clone()
+    }
+    entries.push(clean.clone())
+    sort_entries_newest_first(mut entries)
+    JournalStore.save_entries(entries)?
+    clean
+}
+
+/// Updates an existing entry by `id`, preserving refinement invariants. Returns true if found.
+pub fn update_entry(updated: JournalEntry) -> bool
+    needs { JournalStore }
+    fails { std.sys.IoError }
+{
+    let entries = JournalStore.load_entries()?
+    let next: Vec<JournalEntry> = []
+    let found = false
+    for e in entries {
+        if e.id == updated.id {
+            found = true
+            next.push(JournalEntry {
+                id: updated.id.clone()
+                created_at: updated.created_at
+                category: updated.category
+                polished_text: updated.polished_text.trim()
+                raw_transcript: updated.raw_transcript.trim()
+                tags: normalize_tags(updated.tags)
+                severity: sanitize_severity(updated.category, updated.severity)
+                bristol_scale: sanitize_bristol(updated.category, updated.bristol_scale)
+                audio_duration: updated.audio_duration
+                used_local_llm: updated.used_local_llm
+                asr_model_name: updated.asr_model_name.clone()
+            })
+        } else {
+            next.push(e.clone())
+        }
+    }
+    if found {
+        sort_entries_newest_first(mut next)
+        JournalStore.save_entries(next)?
+    }
+    found
+}
+
+/// Deletes an entry by `id`. Returns true if an entry was removed.
+pub fn delete_entry(entry_id: str) -> bool
+    needs { JournalStore }
+    fails { std.sys.IoError }
+{
+    let entries = JournalStore.load_entries()?
+    let next: Vec<JournalEntry> = []
+    let removed = false
+    for e in entries {
+        if e.id == entry_id {
+            removed = true
+        } else {
+            next.push(e.clone())
+        }
+    }
+    if removed {
+        JournalStore.save_entries(next)?
+    }
+    removed
+}

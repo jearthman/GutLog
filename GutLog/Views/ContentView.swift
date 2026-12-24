@@ -1,37 +1,22 @@
-import SwiftData
 import SwiftUI
 import UIKit
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(AppPreferences.self) private var preferences
+    @Environment(BloodJournalStore.self) private var store
     @Environment(ParakeetTranscriptionService.self) private var transcriptionService
-
-    @Query(sort: \JournalEntry.createdAt, order: .reverse)
-    private var entries: [JournalEntry]
 
     @State private var activeCaptureCategory: EntryCategory?
     @State private var selectedEntry: JournalEntry?
-    @State private var selectedFilter: EntryCategory?
     @State private var showingSettings = false
-
-    private var filteredEntries: [JournalEntry] {
-        guard let selectedFilter else { return entries }
-        return entries.filter { $0.category == selectedFilter }
-    }
 
     private var groupedEntries: [(date: Date, items: [JournalEntry])] {
         let calendar = Calendar.current
-        let grouped = Dictionary(grouping: filteredEntries) { entry in
-            calendar.startOfDay(for: entry.createdAt)
+        let grouped = Dictionary(grouping: store.entries) { entry in
+            calendar.startOfDay(for: entry.createdDate)
         }
         return grouped
             .map { (date: $0.key, items: $0.value) }
             .sorted { $0.date > $1.date }
-    }
-
-    private var todayCount: Int {
-        entries.filter { Calendar.current.isDateInToday($0.createdAt) }.count
     }
 
     var body: some View {
@@ -67,7 +52,7 @@ struct ContentView: View {
                 EntryDetailSheet(entry: entry)
             }
             .sheet(isPresented: $showingSettings) {
-                SettingsSheet(entries: entries)
+                SettingsSheet()
             }
         }
     }
@@ -92,8 +77,8 @@ struct ContentView: View {
 
                 Spacer()
 
-                if todayCount > 0 {
-                    Text("\(todayCount) today")
+                if store.todayCount > 0 {
+                    Text("\(store.todayCount) today")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 10)
@@ -146,7 +131,9 @@ struct ContentView: View {
                                         }
                                         .contextMenu {
                                             Button(role: .destructive) {
-                                                delete(entry)
+                                                withAnimation {
+                                                    _ = store.deleteEntry(id: entry.id)
+                                                }
                                             } label: {
                                                 Label("Delete Entry", systemImage: "trash")
                                             }
@@ -166,22 +153,22 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 FilterChip(
                     title: "All",
-                    isSelected: selectedFilter == nil,
+                    isSelected: store.selectedFilter == nil,
                     accent: .primary
                 ) {
                     withAnimation(.snappy(duration: 0.2)) {
-                        selectedFilter = nil
+                        store.selectedFilter = nil
                     }
                 }
 
                 ForEach(EntryCategory.allCases) { category in
                     FilterChip(
                         title: category.shortTitle,
-                        isSelected: selectedFilter == category,
+                        isSelected: store.selectedFilter == category,
                         accent: category.accentColor
                     ) {
                         withAnimation(.snappy(duration: 0.2)) {
-                            selectedFilter = selectedFilter == category ? nil : category
+                            store.selectedFilter = store.selectedFilter == category ? nil : category
                         }
                     }
                 }
@@ -195,7 +182,7 @@ struct ContentView: View {
                 .font(.title2)
                 .foregroundStyle(.secondary)
 
-            Text(selectedFilter == nil ? "Your journal is empty" : "No \(selectedFilter!.shortTitle.lowercased()) logs yet")
+            Text(store.selectedFilter == nil ? "Your journal is empty" : "No \(store.selectedFilter!.shortTitle.lowercased()) logs yet")
                 .font(.subheadline.weight(.semibold))
 
             Text("Tap any card above and speak naturally. Parakeet transcribes privately on your iPhone.")
@@ -253,12 +240,6 @@ struct ContentView: View {
             return "YESTERDAY"
         }
         return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased()
-    }
-
-    private func delete(_ entry: JournalEntry) {
-        withAnimation {
-            modelContext.delete(entry)
-        }
     }
 }
 
@@ -388,7 +369,7 @@ private struct JournalEntryRow: View {
                         .accessibilityLabel("Polished with on-device LLM")
                 }
 
-                Text(entry.createdAt.formatted(date: .omitted, time: .shortened))
+                Text(entry.createdDate.formatted(date: .omitted, time: .shortened))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

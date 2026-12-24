@@ -1,0 +1,21 @@
+Package {
+    name: "gutffi"
+    caps: [.Fs, .Clock, .Env]
+    test_caps: [.Fs, .Clock, .Env]
+    deps: [
+        Dep { name: "gutcore", caps: [.Fs, .Clock] }
+    ]
+    ffi: Ffi {
+        symbols: [
+            "gutlog_open",
+            "gutlog_close",
+            "gutlog_state_json",
+            "gutlog_polish_transcript",
+            "gutlog_add_entry",
+            "gutlog_update_entry",
+            "gutlog_delete_entry",
+            "gutlog_save_preferences",
+            "gutlog_export_markdown",
+        ]
+    }
+}

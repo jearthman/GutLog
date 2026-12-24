@@ -1,0 +1,4 @@
+module GutLogCore {
+    header "GutLogCore.h"
+    export *
+}

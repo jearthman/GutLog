@@ -1,0 +1,176 @@
+namespace gutffi
+
+priv struct GutLogSession {
+    data_dir: str
+}
+
+priv fn copy_utf8_into(text: str, mut out: [u8]) -> u64 {
+    let n = text.len()
+    if n <= out.len() {
+        for i in 0..n {
+            out[i] = text.byte(i)
+        }
+    }
+    n
+}
+
+@export("gutlog_open")
+pub fn gutlog_open(data_dir: [u8]) -> u64 {
+    let dir_str = try { std.text.from_utf8_slice(data_dir)? } catch {
+        std.Malformed { .. } => return 0u64
+    }
+    let clean_dir = dir_str.trim()
+    let resolved = if clean_dir.is_empty() { ".gutlog-data" } else { move clean_dir }
+    std.hot.box_new<GutLogSession>(GutLogSession {
+        data_dir: move resolved
+    })
+}
+
+@export("gutlog_close")
+pub fn gutlog_close(handle: u64) -> bool {
+    std.hot.try_box_drop<GutLogSession>(handle)
+}
+
+@export("gutlog_state_json")
+pub fn gutlog_state_json(
+    handle: u64,
+    filter: [u8],
+    today_start_epoch: i64,
+    mut out: [u8],
+) -> u64 {
+    let filter_str = try { std.text.from_utf8_slice(filter)? } catch {
+        std.Malformed { .. } => return 0u64
+    }
+    let filter_cat: Option<gutcore.EntryCategory> = if filter_str.is_empty() {
+        .None
+    } else {
+        gutcore.EntryCategory.from_str(filter_str)
+    }
+
+    let payload_opt = std.hot.try_with_box<GutLogSession, str>(handle, { sess =>
+        let dir = sess.data_dir.clone()
+        provide { std.sys.Host } {
+            provide { gutcore.JournalStore.File(dir) } {
+                let entries = (try gutcore.JournalStore.load_entries()).ok() ?? []
+                let prefs = (try gutcore.JournalStore.load_preferences()).ok() ?? gutcore.AppPreferences {}
+                let snap = gutcore.build_snapshot(entries, prefs, filter_cat, today_start_epoch)
+                gutcore.encode_snapshot_json(snap)
+            }
+        }
+    })
+
+    match payload_opt {
+        .Some(payload) => copy_utf8_into(payload, mut out)
+        .None => 0u64
+    }
+}
+
+@export("gutlog_polish_transcript")
+pub fn gutlog_polish_transcript(
+    category: [u8],
+    transcript: [u8],
+    mut out: [u8],
+) -> u64 {
+    let cat_str = try { std.text.from_utf8_slice(category)? } catch {
+        std.Malformed { .. } => "meal"
+    }
+    let txt_str = try { std.text.from_utf8_slice(transcript)? } catch {
+        std.Malformed { .. } => return 0u64
+    }
+    let cat = gutcore.EntryCategory.from_str(cat_str) ?? .Meal
+    let draft = gutcore.polish_transcript(txt_str, cat)
+    let encoded = gutcore.encode_polished_draft_json(draft)
+    copy_utf8_into(encoded, mut out)
+}
+
+@export("gutlog_add_entry")
+pub fn gutlog_add_entry(handle: u64, payload_json: [u8]) -> bool {
+    let raw = try { std.text.from_utf8_slice(payload_json)? } catch {
+        std.Malformed { .. } => return false
+    }
+    let entry_opt = gutcore.decode_entry_json(raw)
+    let entry = match entry_opt {
+        .Some(e) => e
+        .None => return false
+    }
+    let res = std.hot.try_with_box<GutLogSession, bool>(handle, { sess =>
+        let dir = sess.data_dir.clone()
+        provide { std.sys.Host } {
+            provide { gutcore.JournalStore.File(dir) } {
+                (try gutcore.add_entry(entry.clone())).is_ok()
+            }
+        }
+    })
+    res ?? false
+}
+
+@export("gutlog_update_entry")
+pub fn gutlog_update_entry(handle: u64, payload_json: [u8]) -> bool {
+    let raw = try { std.text.from_utf8_slice(payload_json)? } catch {
+        std.Malformed { .. } => return false
+    }
+    let entry_opt = gutcore.decode_entry_json(raw)
+    let entry = match entry_opt {
+        .Some(e) => e
+        .None => return false
+    }
+    let res = std.hot.try_with_box<GutLogSession, bool>(handle, { sess =>
+        let dir = sess.data_dir.clone()
+        provide { std.sys.Host } {
+            provide { gutcore.JournalStore.File(dir) } {
+                (try gutcore.update_entry(entry.clone())).ok() ?? false
+            }
+        }
+    })
+    res ?? false
+}
+
+@export("gutlog_delete_entry")
+pub fn gutlog_delete_entry(handle: u64, entry_id: [u8]) -> bool {
+    let id_str = try { std.text.from_utf8_slice(entry_id)? } catch {
+        std.Malformed { .. } => return false
+    }
+    let res = std.hot.try_with_box<GutLogSession, bool>(handle, { sess =>
+        let dir = sess.data_dir.clone()
+        provide { std.sys.Host } {
+            provide { gutcore.JournalStore.File(dir) } {
+                (try gutcore.delete_entry(id_str.clone())).ok() ?? false
+            }
+        }
+    })
+    res ?? false
+}
+
+@export("gutlog_save_preferences")
+pub fn gutlog_save_preferences(handle: u64, payload_json: [u8]) -> bool {
+    let raw = try { std.text.from_utf8_slice(payload_json)? } catch {
+        std.Malformed { .. } => return false
+    }
+    let prefs = gutcore.decode_preferences_json(raw)
+    let res = std.hot.try_with_box<GutLogSession, bool>(handle, { sess =>
+        let dir = sess.data_dir.clone()
+        provide { std.sys.Host } {
+            provide { gutcore.JournalStore.File(dir) } {
+                (try gutcore.JournalStore.save_preferences(prefs)).is_ok()
+            }
+        }
+    })
+    res ?? false
+}
+
+@export("gutlog_export_markdown")
+pub fn gutlog_export_markdown(handle: u64, mut out: [u8]) -> u64 {
+    let md_opt = std.hot.try_with_box<GutLogSession, str>(handle, { sess =>
+        let dir = sess.data_dir.clone()
+        provide { std.sys.Host } {
+            provide { gutcore.JournalStore.File(dir) } {
+                let entries = (try gutcore.JournalStore.load_entries()).ok() ?? []
+                gutcore.export_markdown(entries)
+            }
+        }
+    })
+    match md_opt {
+        .Some(md) => copy_utf8_into(md, mut out)
+        .None => 0u64
+    }
+}

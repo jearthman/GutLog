@@ -1,0 +1,5 @@
+Package {
+    name: "gutcore"
+    caps: [.Fs, .Clock]
+    test_caps: [.Fs, .Clock, .Env]
+}

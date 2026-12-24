@@ -1,0 +1,140 @@
+namespace gutcore
+
+test "refinement types enforce Severity 1..=5 and BristolScale 1..=7" {
+    assert parse_severity(0u8) is .None
+    assert parse_severity(1u8) is .Some(_)
+    assert parse_severity(5u8) is .Some(_)
+    assert parse_severity(6u8) is .None
+
+    assert parse_bristol(0u8) is .None
+    assert parse_bristol(1u8) is .Some(_)
+    assert parse_bristol(7u8) is .Some(_)
+    assert parse_bristol(8u8) is .None
+
+    // Category-scoped sanitization drops out-of-domain fields.
+    assert sanitize_severity(.Meal, .Some(3u8)) is .None
+    assert sanitize_severity(.Symptom, .Some(3u8)) == .Some(3u8)
+    assert sanitize_bristol(.Symptom, .Some(4u8)) is .None
+    assert sanitize_bristol(.BowelMovement, .Some(4u8)) == .Some(4u8)
+}
+
+test "polisher removes fillers, formats text, and extracts meal tags" {
+    let draft = polish_transcript("so, um, i had oatmeal with coffee and, you know, some yogurt", .Meal)
+    assert draft.polished_text == "I had oatmeal with coffee and some yogurt."
+    assert draft.tags.contains("oatmeal")
+    assert draft.tags.contains("coffee")
+    assert draft.tags.contains("yogurt")
+    assert draft.severity is .None
+    assert draft.bristol_scale is .None
+}
+
+test "polisher extracts symptom severity and tags" {
+    let draft = polish_transcript("uh mild bloating and slight cramps after lunch", .Symptom)
+    assert draft.polished_text == "Mild bloating and slight cramps after lunch."
+    assert draft.severity == .Some(2u8)
+    assert draft.tags.contains("bloating")
+    assert draft.tags.contains("cramps")
+}
+
+test "polisher extracts Bristol scale and tags for bowel movements" {
+    let draft = polish_transcript("basically bristol type 4, totally comfortable and normal", .BowelMovement)
+    assert draft.polished_text == "Bristol type 4, totally comfortable and normal."
+    assert draft.bristol_scale == .Some(4u8)
+    assert draft.tags.contains("bristol 4")
+    assert draft.tags.contains("normal")
+    assert draft.tags.contains("comfortable")
+}
+
+test "in-memory JournalStore CRUD, filtering, and newest-first sorting" {
+    provide { JournalStore.Memory } {
+        let e1 = add_entry(JournalEntry {
+            id: "entry-1"
+            created_at: 1_700_000_100
+            category: .Meal
+            polished_text: "Eggs and toast."
+            raw_transcript: "eggs and toast"
+            tags: ["Eggs", "bread", "eggs"]
+            severity: .Some(4u8) // stripped for Meal
+        })?
+        assert e1.severity is .None
+        assert e1.tags == ["eggs", "bread"]
+
+        let _ = add_entry(JournalEntry {
+            id: "entry-2"
+            created_at: 1_700_000_500
+            category: .BowelMovement
+            polished_text: "Smooth, comfortable, Bristol 4."
+            raw_transcript: "smooth comfortable bristol 4"
+            tags: ["normal"]
+            bristol_scale: .Some(4u8)
+        })?
+
+        let loaded = JournalStore.load_entries()?
+        assert loaded.len() == 2u64
+        assert loaded[0].id == "entry-2"
+        assert loaded[1].id == "entry-1"
+
+        let updated = update_entry(JournalEntry {
+            id: "entry-1"
+            created_at: 1_700_000_100
+            category: .Meal
+            polished_text: "Scrambled eggs and sourdough toast."
+            raw_transcript: "eggs and toast"
+            tags: ["eggs"]
+        })?
+        assert updated
+
+        let all_after = JournalStore.load_entries()?
+        let snap = build_snapshot(all_after, AppPreferences {}, .Some(.Meal), 1_700_000_000)
+        assert snap.total_count == 2u64
+        assert snap.today_count == 2u64
+        assert snap.entries.len() == 1u64
+        assert snap.entries[0].polished_text == "Scrambled eggs and sourdough toast."
+
+        let md = export_markdown(all_after)
+        assert md.contains("# GutLog Journal Export")
+        assert md.contains("Bristol 4")
+
+        assert delete_entry("entry-2")?
+        assert !delete_entry("missing-id")?
+        assert JournalStore.load_entries()?.len() == 1u64
+    }
+}
+
+test "file-backed JournalStore persists entries and preferences atomically" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gutlog-test-")?
+        defer std.r#test.TempDir.close(move tmp)?
+        let dir = tmp.path().clone()
+
+        provide { JournalStore.File(dir.clone()) } {
+            let _ = add_entry(JournalEntry {
+                id: "disk-1"
+                created_at: 1_700_010_000
+                category: .Symptom
+                polished_text: "Slight heartburn."
+                raw_transcript: "slight heartburn"
+                tags: ["heartburn"]
+                severity: .Some(2u8)
+            })?
+            JournalStore.save_preferences(AppPreferences {
+                selected_parakeet_model: .V2
+                enable_local_llm_polish: true
+                polish_style: .NaturalNote
+                auto_save_after_recording: true
+            })?
+        }
+
+        provide { JournalStore.File(dir) } {
+            let entries = JournalStore.load_entries()?
+            assert entries.len() == 1u64
+            assert entries[0].id == "disk-1"
+            assert entries[0].severity == .Some(2u8)
+
+            let prefs = JournalStore.load_preferences()?
+            assert prefs.selected_parakeet_model == .V2
+            assert prefs.polish_style == .NaturalNote
+            assert prefs.auto_save_after_recording
+        }
+    }
+}

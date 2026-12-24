@@ -1,0 +1,184 @@
+namespace gutcore
+
+/// Digestive symptom severity: 1 (very mild) to 5 (severe), enforced by Blood refinement type.
+pub type Severity = u8 where self >= 1 && self <= 5
+
+/// Bristol Stool Scale classification: Type 1 to Type 7, enforced by Blood refinement type.
+pub type BristolScale = u8 where self >= 1 && self <= 7
+
+pub const SCHEMA_VERSION: str = "1.0.0"
+
+/// The three top-level voice journal entry categories.
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum EntryCategory {
+    Meal
+    Symptom
+    BowelMovement
+}
+
+pub fn EntryCategory.as_str(c: EntryCategory) -> str {
+    match c {
+        .Meal => "meal"
+        .Symptom => "symptom"
+        .BowelMovement => "bowelMovement"
+    }
+}
+
+pub fn EntryCategory.from_str(s: str) -> Option<EntryCategory> {
+    if s == "meal" { return .Some(.Meal) }
+    if s == "symptom" { return .Some(.Symptom) }
+    if s == "bowelMovement" || s == "bowel_movement" || s == "bowel" {
+        return .Some(.BowelMovement)
+    }
+    .None
+}
+
+pub fn EntryCategory.short_title(c: EntryCategory) -> str {
+    match c {
+        .Meal => "Meal"
+        .Symptom => "Symptom"
+        .BowelMovement => "Bowel"
+    }
+}
+
+pub fn EntryCategory.title(c: EntryCategory) -> str {
+    match c {
+        .Meal => "What I Ate"
+        .Symptom => "How I Felt"
+        .BowelMovement => "Bowel Movement"
+    }
+}
+
+/// Parakeet CoreML ASR model variants supported via FluidAudio.
+@derive(Copy, Eq, Show)
+pub enum ParakeetModel {
+    Redux
+    V2
+    V3
+    Bark3Clean
+}
+
+pub fn ParakeetModel.as_str(m: ParakeetModel) -> str {
+    match m {
+        .Redux => "redux"
+        .V2 => "v2"
+        .V3 => "v3"
+        .Bark3Clean => "bark3Clean"
+    }
+}
+
+pub fn ParakeetModel.from_str(s: str) -> ParakeetModel {
+    if s == "v2" { return .V2 }
+    if s == "v3" { return .V3 }
+    if s == "bark3Clean" { return .Bark3Clean }
+    .Redux
+}
+
+/// Writing style preference for on-device entry polishing.
+@derive(Copy, Eq, Show)
+pub enum PolishStyle {
+    ConciseJournal
+    NaturalNote
+}
+
+pub fn PolishStyle.as_str(s: PolishStyle) -> str {
+    match s {
+        .ConciseJournal => "conciseJournal"
+        .NaturalNote => "naturalNote"
+    }
+}
+
+pub fn PolishStyle.from_str(s: str) -> PolishStyle {
+    if s == "naturalNote" { return .NaturalNote }
+    .ConciseJournal
+}
+
+/// One persisted gut journal entry owned by Blood.
+@derive(Eq, Show)
+pub struct JournalEntry {
+    pub id: str
+    /// UTC epoch seconds when the entry occurred.
+    pub created_at: i64
+    pub category: EntryCategory
+    pub polished_text: str
+    pub raw_transcript: str
+    pub tags: Vec<str> = []
+    pub severity: Option<u8> = .None
+    pub bristol_scale: Option<u8> = .None
+    pub audio_duration: f64 = 0.0
+    pub used_local_llm: bool = false
+    pub asr_model_name: str = "Parakeet Redux"
+}
+
+/// Result of Blood's pure transcript polishing and metadata extraction pipeline.
+@derive(Eq, Show)
+pub struct PolishedDraft {
+    pub polished_text: str
+    pub tags: Vec<str>
+    pub severity: Option<u8>
+    pub bristol_scale: Option<u8>
+    pub used_local_llm: bool
+}
+
+/// Persisted user preferences managed by Blood.
+@derive(Copy, Eq, Show)
+pub struct AppPreferences {
+    pub selected_parakeet_model: ParakeetModel = .Redux
+    pub enable_local_llm_polish: bool = true
+    pub polish_style: PolishStyle = .ConciseJournal
+    pub auto_save_after_recording: bool = false
+}
+
+/// Complete state snapshot sent over the C ABI to the thin iOS SwiftUI shell.
+@derive(Eq, Show)
+pub struct JournalSnapshot {
+    pub entries: Vec<JournalEntry>
+    pub total_count: u64
+    pub today_count: u64
+    pub preferences: AppPreferences
+    pub engine_version: str
+}
+
+/// Validates and constructs a refined `Severity` (1..=5).
+pub fn parse_severity(raw: u8) -> Option<Severity> {
+    Severity.check(raw)
+}
+
+/// Validates and constructs a refined `BristolScale` (1..=7).
+pub fn parse_bristol(raw: u8) -> Option<BristolScale> {
+    BristolScale.check(raw)
+}
+
+/// Validates optional severity for an entry category (only valid for `.Symptom`).
+pub fn sanitize_severity(category: EntryCategory, raw: Option<u8>) -> Option<u8> {
+    if category != .Symptom { return .None }
+    match raw {
+        .Some(v) => {
+            match parse_severity(v) {
+                .Some(valid) => {
+                    let out: u8 = valid
+                    .Some(out)
+                }
+                .None => .None
+            }
+        }
+        .None => .None
+    }
+}
+
+/// Validates optional Bristol scale for an entry category (only valid for `.BowelMovement`).
+pub fn sanitize_bristol(category: EntryCategory, raw: Option<u8>) -> Option<u8> {
+    if category != .BowelMovement { return .None }
+    match raw {
+        .Some(v) => {
+            match parse_bristol(v) {
+                .Some(valid) => {
+                    let out: u8 = valid
+                    .Some(out)
+                }
+                .None => .None
+            }
+        }
+        .None => .None
+    }
+}

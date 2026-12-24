@@ -1,4 +1,3 @@
-import SwiftData
 import SwiftUI
 import UIKit
 
@@ -6,8 +5,7 @@ struct VoiceCaptureSheet: View {
     let category: EntryCategory
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @Environment(AppPreferences.self) private var preferences
+    @Environment(BloodJournalStore.self) private var store
     @Environment(ParakeetTranscriptionService.self) private var transcriptionService
 
     @State private var recorder = AudioRecorderService()
@@ -209,7 +207,7 @@ struct VoiceCaptureSheet: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(category.accentColor)
 
-                    Text(usedLocalLLM ? "Reworded by Apple On-Device LLM" : "Transcribed locally")
+                    Text(usedLocalLLM ? "Reworded by Apple On-Device LLM" : "Polished locally by Blood core")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
@@ -361,7 +359,7 @@ struct VoiceCaptureSheet: View {
             Button {
                 processTypedNote()
             } label: {
-                Text(preferences.enableLocalLLMPolish ? "Polish & Continue" : "Continue")
+                Text(store.preferences.enableLocalLLMPolish ? "Polish & Continue" : "Continue")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -453,23 +451,24 @@ struct VoiceCaptureSheet: View {
             }
 
             do {
-                let modelChoice = preferences.selectedParakeetModel
+                let prefs = store.preferences
                 let transcription = try await transcriptionService.transcribe(
                     audioURL: recorded.url,
-                    modelChoice: modelChoice
+                    modelChoice: prefs.selectedParakeetModel
                 )
                 rawTranscript = transcription.text
                 asrModelName = transcription.modelName
 
-                processingMessage = preferences.enableLocalLLMPolish
+                processingMessage = prefs.enableLocalLLMPolish
                     ? "Rewording nicely on-device…"
-                    : "Preparing entry…"
+                    : "Polishing in Blood core…"
 
                 let polished = await polisher.polish(
                     transcript: transcription.text,
                     category: category,
-                    style: preferences.polishStyle,
-                    allowLocalLLM: preferences.enableLocalLLMPolish
+                    style: prefs.polishStyle,
+                    allowLocalLLM: prefs.enableLocalLLMPolish,
+                    bloodStore: store
                 )
 
                 draftText = polished.polishedText
@@ -479,7 +478,7 @@ struct VoiceCaptureSheet: View {
                 usedLocalLLM = polished.usedLocalLLM
                 entryDate = Date()
 
-                if preferences.autoSaveAfterRecording {
+                if prefs.autoSaveAfterRecording {
                     saveEntry()
                 } else {
                     phase = .review
@@ -499,16 +498,18 @@ struct VoiceCaptureSheet: View {
         asrModelName = "Typed"
         audioDuration = 0
         phase = .processing
-        processingMessage = preferences.enableLocalLLMPolish
+        let prefs = store.preferences
+        processingMessage = prefs.enableLocalLLMPolish
             ? "Rewording nicely on-device…"
-            : "Preparing entry…"
+            : "Polishing in Blood core…"
 
         Task {
             let polished = await polisher.polish(
                 transcript: trimmed,
                 category: category,
-                style: preferences.polishStyle,
-                allowLocalLLM: preferences.enableLocalLLMPolish
+                style: prefs.polishStyle,
+                allowLocalLLM: prefs.enableLocalLLMPolish,
+                bloodStore: store
             )
             draftText = polished.polishedText
             tags = polished.tags
@@ -535,7 +536,8 @@ struct VoiceCaptureSheet: View {
         guard !cleaned.isEmpty else { return }
 
         let entry = JournalEntry(
-            createdAt: entryDate,
+            id: UUID().uuidString,
+            createdAt: Int64(entryDate.timeIntervalSince1970.rounded()),
             category: category,
             polishedText: cleaned,
             rawTranscript: rawTranscript.isEmpty ? cleaned : rawTranscript,
@@ -544,11 +546,10 @@ struct VoiceCaptureSheet: View {
             bristolScale: bristolScale,
             audioDuration: audioDuration,
             usedLocalLLM: usedLocalLLM,
-            asrModelName: asrModelName.isEmpty ? preferences.selectedParakeetModel.displayName : asrModelName
+            asrModelName: asrModelName.isEmpty ? store.preferences.selectedParakeetModel.displayName : asrModelName
         )
 
-        modelContext.insert(entry)
-        try? modelContext.save()
+        store.addEntry(entry)
 
         let feedback = UINotificationFeedbackGenerator()
         feedback.notificationOccurred(.success)

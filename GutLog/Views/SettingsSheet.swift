@@ -1,33 +1,38 @@
 import SwiftUI
 
 struct SettingsSheet: View {
-    let entries: [JournalEntry]
-
     @Environment(\.dismiss) private var dismiss
-    @Environment(AppPreferences.self) private var preferences
+    @Environment(BloodJournalStore.self) private var store
     @Environment(ParakeetTranscriptionService.self) private var transcriptionService
 
     @State private var modelActionError: String?
 
     private let polisher = LocalEntryPolisher()
 
+    private var preferencesBinding: Binding<AppPreferences> {
+        Binding(
+            get: { store.preferences },
+            set: { store.savePreferences($0) }
+        )
+    }
+
     var body: some View {
-        @Bindable var preferences = preferences
         let llmAvailability = polisher.checkAvailability()
+        let selectedModel = store.preferences.selectedParakeetModel
 
         NavigationStack {
             Form {
                 Section {
-                    Picker("Parakeet Model", selection: $preferences.selectedParakeetModel) {
+                    Picker("Parakeet Model", selection: preferencesBinding.selectedParakeetModel) {
                         ForEach(ParakeetModelChoice.allCases) { choice in
                             Text(choice.displayName).tag(choice)
                         }
                     }
-                    .onChange(of: preferences.selectedParakeetModel) { _, newValue in
+                    .onChange(of: store.preferences.selectedParakeetModel) { _, newValue in
                         transcriptionService.refreshCacheStatus(for: newValue)
                     }
 
-                    Text(preferences.selectedParakeetModel.summary)
+                    Text(selectedModel.summary)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
 
@@ -40,7 +45,7 @@ struct SettingsSheet: View {
                             downloadSelectedModel()
                         } label: {
                             Label(
-                                transcriptionService.isCached(preferences.selectedParakeetModel)
+                                transcriptionService.isCached(selectedModel)
                                     ? "Load Model into Memory"
                                     : "Download Model Now",
                                 systemImage: "arrow.down.circle"
@@ -48,7 +53,7 @@ struct SettingsSheet: View {
                         }
                     }
 
-                    if transcriptionService.isCached(preferences.selectedParakeetModel) {
+                    if transcriptionService.isCached(selectedModel) {
                         Button(role: .destructive) {
                             clearSelectedModelCache()
                         } label: {
@@ -68,16 +73,16 @@ struct SettingsSheet: View {
                 }
 
                 Section {
-                    Toggle("Reword Entries Locally", isOn: $preferences.enableLocalLLMPolish)
+                    Toggle("Reword Entries Locally", isOn: preferencesBinding.enableLocalLLMPolish)
 
-                    if preferences.enableLocalLLMPolish {
-                        Picker("Writing Style", selection: $preferences.polishStyle) {
+                    if store.preferences.enableLocalLLMPolish {
+                        Picker("Writing Style", selection: preferencesBinding.polishStyle) {
                             ForEach(PolishStyle.allCases) { style in
                                 Text(style.title).tag(style)
                             }
                         }
 
-                        Text(preferences.polishStyle.description)
+                        Text(store.preferences.polishStyle.description)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -94,28 +99,31 @@ struct SettingsSheet: View {
                 } header: {
                     Text("On-Device LLM Rewording")
                 } footer: {
-                    Text("Uses Apple's built-in Foundation Models framework on iOS 26+ when available, and falls back to instant offline cleanup otherwise.")
+                    Text("Uses Apple's built-in Foundation Models framework on iOS 26+ when available, and delegates offline cleanup to Blood's pure polisher otherwise.")
                 }
 
                 Section("Capture Flow") {
-                    Toggle("Auto-Save After Speaking", isOn: $preferences.autoSaveAfterRecording)
+                    Toggle("Auto-Save After Speaking", isOn: preferencesBinding.autoSaveAfterRecording)
                 }
 
                 Section("Export & Privacy") {
-                    if !entries.isEmpty {
+                    if store.totalCount > 0 {
                         ShareLink(
-                            item: JournalExporter.markdown(for: entries),
+                            item: store.exportMarkdown(),
                             subject: Text("GutLog Journal Export")
                         ) {
                             Label("Export Journal as Markdown", systemImage: "square.and.arrow.up")
                         }
                     }
 
+                    LabeledContent("Core Engine", value: store.engineVersion)
+                        .font(.footnote)
+
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "lock.shield")
                             .foregroundStyle(.secondary)
                             .padding(.top, 2)
-                        Text("Everything stays on your device. Voice recordings are deleted immediately after Parakeet transcribes them.")
+                        Text("Domain logic, refinement checks, and atomic JSON storage run locally in Blood. Voice recordings are deleted immediately after Parakeet transcribes them.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -161,7 +169,7 @@ struct SettingsSheet: View {
 
     private func downloadSelectedModel() {
         modelActionError = nil
-        let choice = preferences.selectedParakeetModel
+        let choice = store.preferences.selectedParakeetModel
         Task {
             do {
                 try await transcriptionService.prepareModel(choice)
@@ -173,7 +181,7 @@ struct SettingsSheet: View {
 
     private func clearSelectedModelCache() {
         modelActionError = nil
-        let choice = preferences.selectedParakeetModel
+        let choice = store.preferences.selectedParakeetModel
         Task {
             do {
                 try await transcriptionService.clearCache(for: choice)

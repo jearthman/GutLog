@@ -1,0 +1,336 @@
+namespace gutcore
+
+priv fn is_ascii_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+priv fn is_ascii_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+priv fn is_ascii_space(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+priv fn is_punct_trim(b: u8) -> bool {
+    b == 44u8 || b == 46u8 || b == 59u8 || b == 58u8 || b == 33u8 || b == 63u8
+}
+
+priv fn to_ascii_lower_byte(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+priv fn to_ascii_upper_byte(b: u8) -> u8 {
+    if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
+}
+
+/// Pure ASCII lowercase conversion.
+pub fn ascii_lowercase(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        out.push_byte(to_ascii_lower_byte(s.byte(i)))
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Strips trailing commas/periods from a token for filler matching.
+priv fn strip_token_punct(tok: str) -> str {
+    let start: u64 = 0u64
+    let end: u64 = tok.len()
+    while start < end && is_punct_trim(tok.byte(start)) {
+        start += 1u64
+    }
+    while end > start && is_punct_trim(tok.byte(end - 1u64)) {
+        end -= 1u64
+    }
+    if start >= end { return "" }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(end - start)
+    for i in start..end {
+        out.push_byte(to_ascii_lower_byte(tok.byte(i)))
+    }
+    out.to_str() ?? ""
+}
+
+priv fn is_single_filler(core: str) -> bool {
+    core == "um" || core == "umm" || core == "ummm" ||
+    core == "uh" || core == "uhh" || core == "uhhh" ||
+    core == "er" || core == "err" || core == "ah" || core == "ahh"
+}
+
+priv fn is_leading_discourse_filler(core: str) -> bool {
+    core == "so" || core == "well" || core == "okay" || core == "ok" ||
+    core == "basically" || core == "actually"
+}
+
+priv fn is_two_word_filler(a: str, b: str) -> bool {
+    (a == "you" && b == "know") ||
+    (a == "i" && b == "mean") ||
+    (a == "sort" && b == "of") ||
+    (a == "kind" && b == "of")
+}
+
+/// Splits input on ASCII whitespace into non-empty tokens.
+priv fn split_whitespace(s: str) -> Vec<str> {
+    let tokens: Vec<str> = []
+    let n = s.len()
+    let i: u64 = 0u64
+    while i < n {
+        while i < n && is_ascii_space(s.byte(i)) {
+            i += 1u64
+        }
+        if i >= n { break }
+        let start = i
+        while i < n && !is_ascii_space(s.byte(i)) {
+            i += 1u64
+        }
+        let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(i - start)
+        for j in start..i {
+            buf.push_byte(s.byte(j))
+        }
+        if (try buf.to_str()).ok() is .Some(word) {
+            tokens.push(move word)
+        }
+    }
+    tokens
+}
+
+/// Normalizes a list of tags (lowercase, trimmed, deduplicated, max 4 tags, max 24 bytes each).
+pub fn normalize_tags(raw_tags: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for raw in raw_tags {
+        let clean = ascii_lowercase(raw.trim())
+        if clean.is_empty() || clean.len() > 24u64 {
+            continue
+        }
+        let exists = for prev in out {
+            if prev == clean { break true }
+        } else {
+            false
+        }
+        if !exists {
+            out.push(move clean)
+            if out.len() >= 4u64 {
+                break
+            }
+        }
+    }
+    out
+}
+
+/// Extracts Bristol Stool Scale 1..=7 from phrases like "bristol 4", "bristol type 3", "type 6".
+pub fn extract_bristol_scale(lower: str) -> Option<u8> {
+    let tokens = split_whitespace(lower)
+    let n = tokens.len()
+    for i in 0..n {
+        let w = strip_token_punct(tokens[i])
+        if w == "bristol" && i + 1u64 < n {
+            let next1 = strip_token_punct(tokens[i + 1u64])
+            if parse_single_bristol_digit(next1) is .Some(b) {
+                return .Some(b)
+            }
+            if (next1 == "type" || next1 == "scale") && i + 2u64 < n {
+                let next2 = strip_token_punct(tokens[i + 2u64])
+                if parse_single_bristol_digit(next2) is .Some(b) {
+                    return .Some(b)
+                }
+            }
+        } else if w == "type" && i + 1u64 < n {
+            let next1 = strip_token_punct(tokens[i + 1u64])
+            if parse_single_bristol_digit(next1) is .Some(b) {
+                return .Some(b)
+            }
+        }
+    }
+    .None
+}
+
+priv fn parse_single_bristol_digit(word: str) -> Option<u8> {
+    if word.len() == 1u64 {
+        let ch = word.byte(0u64)
+        if ch >= 49u8 && ch <= 55u8 {
+            let num: u8 = ch - 48u8
+            if parse_bristol(num) is .Some(valid) {
+                let out: u8 = valid
+                return .Some(out)
+            }
+        }
+    }
+    if word == "one" { return .Some(1u8) }
+    if word == "two" { return .Some(2u8) }
+    if word == "three" { return .Some(3u8) }
+    if word == "four" { return .Some(4u8) }
+    if word == "five" { return .Some(5u8) }
+    if word == "six" { return .Some(6u8) }
+    if word == "seven" { return .Some(7u8) }
+    .None
+}
+
+/// Extracts symptom severity 1..=5 from descriptive intensity cues.
+pub fn extract_severity(lower: str) -> Option<u8> {
+    let raw: Option<u8> = if lower.contains("severe") || lower.contains("terrible") || lower.contains("intense") {
+        .Some(5u8)
+    } else if lower.contains("bad") || lower.contains("strong") || lower.contains("pretty uncomfortable") {
+        .Some(4u8)
+    } else if lower.contains("moderate") || lower.contains("noticeable") {
+        .Some(3u8)
+    } else if lower.contains("mild") || lower.contains("slight") || lower.contains("little bit") {
+        .Some(2u8)
+    } else if lower.contains("great") || lower.contains("no symptoms") || lower.contains("totally fine") {
+        .Some(1u8)
+    } else {
+        .None
+    }
+    sanitize_severity(.Symptom, raw)
+}
+
+priv fn strip_trailing_comma(s: str) -> str {
+    let n = s.len()
+    if n > 0u64 && s.byte(n - 1u64) == 44u8 {
+        let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n - 1u64)
+        for i in 0..(n - 1u64) {
+            out.push_byte(s.byte(i))
+        }
+        return out.to_str() ?? s.clone()
+    }
+    s.clone()
+}
+
+priv fn trim_prev_comma(mut kept: Vec<str>) {
+    if !kept.is_empty() {
+        let last_idx = kept.len() - 1u64
+        let cleaned = strip_trailing_comma(kept[last_idx])
+        let _ = (try std.Vec.replace(mut kept, last_idx, move cleaned)).ok()
+    }
+}
+
+/// Pure, zero-effect transcript polisher: removes spoken fillers, cleans punctuation and
+/// capitalization, extracts tags, and infers validated Bristol scale or symptom severity.
+pub fn polish_transcript(transcript: str, category: EntryCategory) -> PolishedDraft {
+    let trimmed = transcript.trim()
+    if trimmed.is_empty() {
+        return PolishedDraft {
+            polished_text: ""
+            tags: []
+            severity: .None
+            bristol_scale: .None
+            used_local_llm: false
+        }
+    }
+
+    let raw_tokens = split_whitespace(trimmed)
+    let kept: Vec<str> = []
+    let i: u64 = 0u64
+    let n = raw_tokens.len()
+
+    while i < n {
+        let w1 = strip_token_punct(raw_tokens[i])
+        if w1.is_empty() {
+            i += 1u64
+            continue
+        }
+        if is_single_filler(w1) {
+            trim_prev_comma(mut kept)
+            i += 1u64
+            continue
+        }
+        if i + 1u64 < n {
+            let w2 = strip_token_punct(raw_tokens[i + 1u64])
+            if is_two_word_filler(w1, w2) {
+                trim_prev_comma(mut kept)
+                i += 2u64
+                continue
+            }
+        }
+        if kept.is_empty() && is_leading_discourse_filler(w1) && i + 1u64 < n {
+            i += 1u64
+            continue
+        }
+        kept.push(raw_tokens[i].clone())
+        i += 1u64
+    }
+
+    let rebuilt = if kept.is_empty() { trimmed.clone() } else { std.text.join(kept, " ") }
+
+    // Clean spacing before punctuation and capitalize first ASCII letter.
+    let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(rebuilt.len() + 2u64)
+    let capitalized = false
+    let rlen = rebuilt.len()
+    for idx in 0..rlen {
+        let b = rebuilt.byte(idx)
+        // Skip space directly before punctuation like " ," or " ."
+        if b == 32u8 && idx + 1u64 < rlen && is_punct_trim(rebuilt.byte(idx + 1u64)) {
+            continue
+        }
+        if !capitalized && is_ascii_alpha(b) {
+            buf.push_byte(to_ascii_upper_byte(b))
+            capitalized = true
+        } else {
+            buf.push_byte(b)
+        }
+    }
+
+    let polished = (buf.to_str() ?? rebuilt).trim()
+    if !polished.is_empty() {
+        let last = polished.byte(polished.len() - 1u64)
+        if last != 46u8 && last != 33u8 && last != 63u8 {
+            polished.push(".")
+        }
+    }
+
+    let lower = ascii_lowercase(polished)
+    let raw_tags: Vec<str> = []
+    let severity: Option<u8> = .None
+    let bristol_scale: Option<u8> = .None
+
+    match category {
+        .BowelMovement => {
+            bristol_scale = extract_bristol_scale(lower)
+            if bristol_scale is .Some(b) {
+                raw_tags.push("bristol ${b}")
+            }
+            let kws: Vec<str> = [
+                "normal", "loose", "watery", "hard", "constipated",
+                "urgent", "comfortable", "straining", "incomplete"
+            ]
+            for kw in kws {
+                if lower.contains(kw) {
+                    raw_tags.push(kw.clone())
+                }
+            }
+        }
+        .Symptom => {
+            severity = extract_severity(lower)
+            let kws: Vec<str> = [
+                "bloating", "bloated", "cramps", "cramping", "nausea",
+                "reflux", "heartburn", "gas", "gassy", "fatigue",
+                "tired", "good", "fine", "settled", "pain", "ache"
+            ]
+            for kw in kws {
+                if lower.contains(kw) {
+                    raw_tags.push(kw.clone())
+                }
+            }
+        }
+        .Meal => {
+            let kws: Vec<str> = [
+                "coffee", "tea", "water", "dairy", "milk", "cheese",
+                "salad", "chicken", "fish", "eggs", "oats", "oatmeal",
+                "bread", "pasta", "rice", "fruit", "yogurt", "spicy",
+                "fried", "alcohol"
+            ]
+            for kw in kws {
+                if lower.contains(kw) {
+                    raw_tags.push(kw.clone())
+                }
+            }
+        }
+    }
+
+    PolishedDraft {
+        polished_text: polished
+        tags: normalize_tags(raw_tags)
+        severity
+        bristol_scale
+        used_local_llm: false
+    }
+}
