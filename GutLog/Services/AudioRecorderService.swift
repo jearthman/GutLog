@@ -56,14 +56,8 @@ final class AudioRecorderService: NSObject {
 
         stopMetering()
 
-        let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(
-                .playAndRecord,
-                mode: .spokenAudio,
-                options: [.defaultToSpeaker, .allowBluetoothHFP]
-            )
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try await Self.activateAudioSession()
         } catch {
             throw AudioRecorderError.failedToStart(error.localizedDescription)
         }
@@ -99,7 +93,7 @@ final class AudioRecorderService: NSObject {
 
             startMetering()
         } catch {
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            Self.deactivateAudioSessionInBackground()
             if let recorderError = error as? AudioRecorderError {
                 throw recorderError
             }
@@ -121,7 +115,7 @@ final class AudioRecorderService: NSObject {
         self.isRecording = false
         self.audioLevel = 0
 
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        Self.deactivateAudioSessionInBackground()
 
         return RecordedAudio(url: url, duration: duration)
     }
@@ -141,7 +135,28 @@ final class AudioRecorderService: NSObject {
         audioLevel = 0
         levelHistory = Array(repeating: 0.08, count: 36)
 
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        Self.deactivateAudioSessionInBackground()
+    }
+
+    nonisolated private static func activateAudioSession() async throws {
+        try await Task.detached(priority: .userInitiated) {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(
+                .playAndRecord,
+                mode: .spokenAudio,
+                options: [.defaultToSpeaker, .allowBluetoothHFP]
+            )
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        }.value
+    }
+
+    nonisolated private static func deactivateAudioSessionInBackground() {
+        Task.detached(priority: .utility) {
+            try? AVAudioSession.sharedInstance().setActive(
+                false,
+                options: .notifyOthersOnDeactivation
+            )
+        }
     }
 
     private func startMetering() {
