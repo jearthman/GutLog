@@ -88,6 +88,8 @@
 				TargetAttributes = {
 					A10000082D00000100000001 /* GutLog */ = {
 						CreatedOnToolsVersion = 16.0;
+						DevelopmentTeam = W3DU54T5CZ;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -261,6 +263,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = W3DU54T5CZ;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GutLog records your voice notes so Parakeet can transcribe your meals, symptoms, and bowel logs privately on-device.";
@@ -290,6 +293,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = W3DU54T5CZ;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GutLog records your voice notes so Parakeet can transcribe your meals, symptoms, and bowel logs privately on-device.";
