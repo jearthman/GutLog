@@ -22,145 +22,211 @@ struct SettingsSheet: View {
         let palette = ClayPalette(scheme: colorScheme)
         let llmAvailability = polisher.checkAvailability()
         let selectedModel = store.preferences.selectedParakeetModel
+        let sageAccent = EntryCategory.symptom.accentColor(for: colorScheme)
 
         NavigationStack {
             ZStack {
                 ClayCanvasBackground()
 
-                Form {
-                    Section {
-                        Picker("Theme", selection: preferencesBinding.themeMode) {
-                            ForEach(ThemeMode.allCases) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        // Appearance
+                        claySection("APPEARANCE", palette: palette) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                HStack {
+                                    Text("Theme")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(palette.inkPrimary)
+                                    Spacer()
+                                    Picker("Theme", selection: preferencesBinding.themeMode) {
+                                        ForEach(ThemeMode.allCases) { mode in
+                                            Text(mode.title).tag(mode)
+                                        }
+                                    }
+                                    .tint(sageAccent)
+                                }
 
-                        if store.preferences.themeMode == .autoTime {
-                            HStack(spacing: 10) {
-                                Image(systemName: themeManager.isDaytime ? "sun.max.fill" : "moon.stars.fill")
-                                    .foregroundStyle(palette.journalIconInk)
-                                Text(themeManager.scheduleSummary)
-                                    .font(.footnote)
-                                    .foregroundStyle(palette.inkSecondary)
-                            }
-                        }
-                    } header: {
-                        Text("Appearance")
-                    }
-                    .listRowBackground(palette.surface)
-
-                    Section {
-                        Picker("Parakeet Model", selection: preferencesBinding.selectedParakeetModel) {
-                            ForEach(ParakeetModelChoice.allCases) { choice in
-                                Text(choice.displayName).tag(choice)
-                            }
-                        }
-                        .onChange(of: store.preferences.selectedParakeetModel) { _, newValue in
-                            transcriptionService.refreshCacheStatus(for: newValue)
-                        }
-
-                        Text(selectedModel.summary)
-                            .font(.footnote)
-                            .foregroundStyle(palette.inkSecondary)
-
-                        modelStatusRow
-
-                        if case .downloading(_, let progress) = transcriptionService.state {
-                            ProgressView(value: progress)
-                        } else if !transcriptionService.state.isReady {
-                            Button {
-                                downloadSelectedModel()
-                            } label: {
-                                Label(
-                                    transcriptionService.isCached(selectedModel)
-                                        ? "Load Model into Memory"
-                                        : "Download Model Now",
-                                    systemImage: "arrow.down.circle"
-                                )
-                            }
-                        }
-
-                        if transcriptionService.isCached(selectedModel) {
-                            Button(role: .destructive) {
-                                clearSelectedModelCache()
-                            } label: {
-                                Label("Remove Downloaded Model", systemImage: "trash")
-                            }
-                        }
-
-                        if let modelActionError {
-                            Text(modelActionError)
-                                .font(.footnote)
-                                .foregroundStyle(.red)
-                        }
-                    } header: {
-                        Text("Parakeet Speech Recognition")
-                    } footer: {
-                        Text("Powered by NVIDIA Parakeet CoreML models via FluidAudio running on the Apple Neural Engine.")
-                    }
-                    .listRowBackground(palette.surface)
-
-                    Section {
-                        Toggle("Reword Entries Locally", isOn: preferencesBinding.enableLocalLLMPolish)
-
-                        if store.preferences.enableLocalLLMPolish {
-                            Picker("Writing Style", selection: preferencesBinding.polishStyle) {
-                                ForEach(PolishStyle.allCases) { style in
-                                    Text(style.title).tag(style)
+                                if store.preferences.themeMode == .autoTime {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: themeManager.isDaytime ? "sun.max.fill" : "moon.stars.fill")
+                                            .foregroundStyle(palette.journalIconInk)
+                                        Text(themeManager.scheduleSummary)
+                                            .font(.footnote)
+                                            .foregroundStyle(palette.inkSecondary)
+                                    }
                                 }
                             }
-
-                            Text(store.preferences.polishStyle.description)
-                                .font(.footnote)
-                                .foregroundStyle(palette.inkSecondary)
                         }
 
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: llmAvailability.isAvailable ? "checkmark.circle.fill" : "info.circle")
-                                .foregroundStyle(llmAvailability.isAvailable ? Color(red: 0.42, green: 0.74, blue: 0.56) : palette.inkSecondary)
-                                .padding(.top, 2)
+                        // Parakeet Speech Recognition
+                        claySection("PARAKEET SPEECH RECOGNITION", palette: palette) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                HStack {
+                                    Text("Model")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(palette.inkPrimary)
+                                    Spacer()
+                                    Picker("Parakeet Model", selection: preferencesBinding.selectedParakeetModel) {
+                                        ForEach(ParakeetModelChoice.allCases) { choice in
+                                            Text(choice.displayName).tag(choice)
+                                        }
+                                    }
+                                    .tint(sageAccent)
+                                    .onChange(of: store.preferences.selectedParakeetModel) { _, newValue in
+                                        transcriptionService.refreshCacheStatus(for: newValue)
+                                    }
+                                }
 
-                            Text(llmAvailability.statusLabel)
-                                .font(.footnote)
-                                .foregroundStyle(palette.inkSecondary)
-                        }
-                    } header: {
-                        Text("On-Device LLM Rewording")
-                    } footer: {
-                        Text("Uses Apple's built-in Foundation Models framework on iOS 26+ when available, and delegates offline cleanup to Blood's pure polisher otherwise.")
-                    }
-                    .listRowBackground(palette.surface)
+                                Text(selectedModel.summary)
+                                    .font(.footnote)
+                                    .foregroundStyle(palette.inkSecondary)
 
-                    Section("Capture Flow") {
-                        Toggle("Auto-Save After Speaking", isOn: preferencesBinding.autoSaveAfterRecording)
-                    }
-                    .listRowBackground(palette.surface)
+                                Divider().opacity(0.35)
 
-                    Section("Export & Privacy") {
-                        if store.totalCount > 0 {
-                            ShareLink(
-                                item: store.exportMarkdown(),
-                                subject: Text("GutLog Journal Export")
-                            ) {
-                                Label("Export Journal as Markdown", systemImage: "square.and.arrow.up")
+                                HStack {
+                                    Text("Status")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(palette.inkPrimary)
+                                    Spacer()
+                                    Text(statusDescription)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(palette.inkSecondary)
+                                }
+
+                                if case .downloading(_, let progress) = transcriptionService.state {
+                                    ProgressView(value: progress)
+                                        .tint(sageAccent)
+                                } else if !transcriptionService.state.isReady {
+                                    Button {
+                                        downloadSelectedModel()
+                                    } label: {
+                                        Label(
+                                            transcriptionService.isCached(selectedModel)
+                                                ? "Load Model into Memory"
+                                                : "Download Model Now",
+                                            systemImage: "arrow.down.circle.fill"
+                                        )
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 13)
+                                        .clayCard(accentColor: sageAccent, scheme: colorScheme, cornerRadius: 18, elevation: .pill)
+                                    }
+                                    .buttonStyle(ClayPressButtonStyle())
+                                }
+
+                                if transcriptionService.isCached(selectedModel) {
+                                    Button(role: .destructive) {
+                                        clearSelectedModelCache()
+                                    } label: {
+                                        Label("Remove Downloaded Model", systemImage: "trash")
+                                            .font(.footnote.weight(.bold))
+                                            .foregroundStyle(palette.destructiveAccent)
+                                    }
+                                }
+
+                                if let modelActionError {
+                                    Text(modelActionError)
+                                        .font(.footnote)
+                                        .foregroundStyle(palette.destructiveAccent)
+                                }
                             }
                         }
 
-                        LabeledContent("Core Engine", value: store.engineVersion)
-                            .font(.footnote)
+                        // On-Device LLM Rewording
+                        claySection("ON-DEVICE LLM REWORDING", palette: palette) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                Toggle(isOn: preferencesBinding.enableLocalLLMPolish) {
+                                    Text("Reword Entries Locally")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(palette.inkPrimary)
+                                }
+                                .tint(sageAccent)
 
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "lock.shield")
-                                .foregroundStyle(palette.inkSecondary)
-                                .padding(.top, 2)
-                            Text("Domain logic, refinement checks, and atomic JSON storage run locally in Blood. Voice recordings are deleted immediately after Parakeet transcribes them.")
-                                .font(.footnote)
-                                .foregroundStyle(palette.inkSecondary)
+                                if store.preferences.enableLocalLLMPolish {
+                                    Divider().opacity(0.35)
+
+                                    HStack {
+                                        Text("Style")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.inkPrimary)
+                                        Spacer()
+                                        Picker("Writing Style", selection: preferencesBinding.polishStyle) {
+                                            ForEach(PolishStyle.allCases) { style in
+                                                Text(style.title).tag(style)
+                                            }
+                                        }
+                                        .tint(sageAccent)
+                                    }
+
+                                    Text(store.preferences.polishStyle.description)
+                                        .font(.footnote)
+                                        .foregroundStyle(palette.inkSecondary)
+                                }
+
+                                Divider().opacity(0.35)
+
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: llmAvailability.isAvailable ? "checkmark.circle.fill" : "info.circle")
+                                        .foregroundStyle(llmAvailability.isAvailable ? sageAccent : palette.inkSecondary)
+                                        .padding(.top, 2)
+
+                                    Text(llmAvailability.statusLabel)
+                                        .font(.footnote)
+                                        .foregroundStyle(palette.inkSecondary)
+                                }
+                            }
+                        }
+
+                        // Capture Flow
+                        claySection("CAPTURE FLOW", palette: palette) {
+                            Toggle(isOn: preferencesBinding.autoSaveAfterRecording) {
+                                Text("Auto-Save After Speaking")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(palette.inkPrimary)
+                            }
+                            .tint(sageAccent)
+                        }
+
+                        // Export & Privacy
+                        claySection("EXPORT & PRIVACY", palette: palette) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                if store.totalCount > 0 {
+                                    ShareLink(
+                                        item: store.exportMarkdown(),
+                                        subject: Text("GutLog Journal Export")
+                                    ) {
+                                        Label("Export Journal as Markdown", systemImage: "square.and.arrow.up")
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(sageAccent)
+                                    }
+                                    Divider().opacity(0.35)
+                                }
+
+                                HStack {
+                                    Text("Core Engine")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(palette.inkSecondary)
+                                    Spacer()
+                                    Text(store.engineVersion)
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(palette.inkPrimary)
+                                }
+
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: "lock.shield.fill")
+                                        .foregroundStyle(palette.inkSecondary)
+                                        .padding(.top, 2)
+                                    Text("Domain logic, refinement checks, and atomic JSON storage run locally in Blood. Voice recordings are deleted immediately after Parakeet transcribes them.")
+                                        .font(.footnote)
+                                        .foregroundStyle(palette.inkSecondary)
+                                }
+                            }
                         }
                     }
-                    .listRowBackground(palette.surface)
+                    .padding(20)
                 }
-                .scrollContentBackground(.hidden)
+                .scrollClipDisabled()
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -169,18 +235,30 @@ struct SettingsSheet: View {
                     Button("Done") {
                         dismiss()
                     }
-                    .fontWeight(.semibold)
+                    .fontWeight(.bold)
+                    .foregroundStyle(palette.inkPrimary)
                 }
             }
         }
     }
 
-    private var modelStatusRow: some View {
-        HStack {
-            Text("Status")
-            Spacer()
-            Text(statusDescription)
-                .foregroundStyle(.secondary)
+    @ViewBuilder
+    private func claySection<Content: View>(
+        _ title: String,
+        palette: ClayPalette,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .tracking(0.8)
+                .foregroundStyle(palette.inkSecondary)
+                .padding(.leading, 6)
+
+            content()
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clayCard(material: palette.neutralMaterial, cornerRadius: 26, elevation: .card)
         }
     }
 

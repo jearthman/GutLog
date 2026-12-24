@@ -52,10 +52,6 @@ enum EntryCategory: String, CaseIterable, Codable, Identifiable, Sendable {
         ClayPalette(scheme: scheme).accent(for: self)
     }
 
-    func cardFill(for scheme: ColorScheme) -> Color {
-        ClayPalette(scheme: scheme).cardFill(for: self)
-    }
-
     func badgeFill(for scheme: ColorScheme) -> Color {
         ClayPalette(scheme: scheme).badgeFill(for: self)
     }

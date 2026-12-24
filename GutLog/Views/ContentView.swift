@@ -5,7 +5,6 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(BloodJournalStore.self) private var store
     @Environment(ParakeetTranscriptionService.self) private var transcriptionService
-    @Environment(TimeOfDayThemeManager.self) private var themeManager
 
     @State private var activeCaptureCategory: EntryCategory?
     @State private var showingSettings = false
@@ -34,11 +33,11 @@ struct ContentView: View {
                     headerSection
                         .padding(.top, 10)
 
-                    Spacer(minLength: 18)
+                    Spacer(minLength: 16)
 
                     captureButtonsSection
 
-                    Spacer(minLength: 22)
+                    Spacer(minLength: 20)
 
                     journalNavigationButton
                         .padding(.bottom, 18)
@@ -69,7 +68,7 @@ struct ContentView: View {
     }
 
     private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center) {
                 HStack(spacing: 6) {
                     Image(systemName: colorScheme == .dark ? "moon.stars.fill" : "sun.max.fill")
@@ -77,7 +76,7 @@ struct ContentView: View {
                         .foregroundStyle(palette.journalIconInk)
 
                     Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased())
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.bold))
                         .tracking(0.8)
                         .foregroundStyle(palette.inkSecondary)
                 }
@@ -98,7 +97,7 @@ struct ContentView: View {
                     Text("\(store.todayCount) today")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(palette.inkSecondary)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 13)
                         .padding(.vertical, 6)
                         .clayPill()
                 }
@@ -107,7 +106,7 @@ struct ContentView: View {
     }
 
     private var captureButtonsSection: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 18) {
             ForEach(EntryCategory.allCases) { category in
                 CategoryVoiceCard(category: category) {
                     let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -123,23 +122,17 @@ struct ContentView: View {
             JournalView()
         } label: {
             HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(palette.journalBadgeFill)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(palette.topSpecular.opacity(0.75), lineWidth: 1)
-                        )
-                        .frame(width: 44, height: 44)
-
-                    Image(systemName: "book.pages.fill")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(palette.journalIconInk)
-                }
+                ClayIconMedallion(
+                    fill: palette.journalBadgeFill,
+                    iconColor: palette.journalIconInk,
+                    systemImage: "book.pages.fill",
+                    size: 46,
+                    cornerRadius: 15
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Journal")
-                        .font(.headline.weight(.semibold))
+                        .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(palette.inkPrimary)
 
                     Text(journalSubtitle)
@@ -155,7 +148,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .clayCard(fill: palette.journalCardFill, cornerRadius: 24, elevated: true)
+            .clayCard(material: palette.journalMaterial, cornerRadius: 26, elevation: .card)
         }
         .buttonStyle(ClayPressButtonStyle())
     }
@@ -172,7 +165,7 @@ struct ContentView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.inkSecondary)
             }
-            .padding(.horizontal, 11)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .clayPill()
         }
@@ -206,19 +199,13 @@ private struct CategoryVoiceCard: View {
 
         Button(action: action) {
             HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(category.badgeFill(for: colorScheme))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(palette.topSpecular.opacity(0.8), lineWidth: 1.2)
-                        )
-                        .frame(width: 52, height: 52)
-
-                    Image(systemName: category.systemImage)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(accent)
-                }
+                ClayIconMedallion(
+                    fill: category.badgeFill(for: colorScheme),
+                    iconColor: accent,
+                    systemImage: category.systemImage,
+                    size: 54,
+                    cornerRadius: 18
+                )
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(category.title)
@@ -233,11 +220,15 @@ private struct CategoryVoiceCard: View {
 
                 Spacer()
 
-                ClayOrb(color: accent, systemImage: "mic.fill", size: 46)
+                ClayOrb(color: accent, systemImage: "mic.fill", size: 48)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.vertical, 18)
-            .clayCard(fill: category.cardFill(for: colorScheme), cornerRadius: 26, elevated: true)
+            .clayCard(
+                material: palette.cardMaterial(for: category),
+                cornerRadius: 30,
+                elevation: .hero
+            )
         }
         .buttonStyle(ClayPressButtonStyle())
     }

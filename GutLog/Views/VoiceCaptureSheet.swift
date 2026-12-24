@@ -97,19 +97,19 @@ struct VoiceCaptureSheet: View {
         VStack(spacing: 28) {
             Spacer()
 
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 ZStack {
                     Circle()
                         .fill(badgeFill.opacity(0.65))
-                        .frame(width: 118, height: 118)
+                        .frame(width: 124, height: 124)
                         .scaleEffect(1.0 + CGFloat(recorder.audioLevel) * 0.22)
                         .animation(.easeOut(duration: 0.08), value: recorder.audioLevel)
 
-                    ClayOrb(color: accentColor, systemImage: category.systemImage, size: 84)
+                    ClayOrb(color: accentColor, systemImage: category.systemImage, size: 88)
                 }
 
                 Text(formattedDuration(recorder.elapsedTime))
-                    .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 36, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(palette.inkPrimary)
 
                 Text(category.recordingPrompt)
@@ -123,7 +123,7 @@ struct VoiceCaptureSheet: View {
                 .frame(height: 56)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
-                .clayInset(cornerRadius: 22)
+                .clayInset(cornerRadius: 24)
                 .padding(.horizontal, 24)
 
             Spacer()
@@ -140,8 +140,8 @@ struct VoiceCaptureSheet: View {
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 17)
-                    .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
+                    .padding(.vertical, 18)
+                    .clayCard(accentColor: accentColor, scheme: colorScheme, cornerRadius: 24, elevation: .hero)
                 }
                 .buttonStyle(ClayPressButtonStyle())
                 .disabled(phase != .recording)
@@ -153,8 +153,8 @@ struct VoiceCaptureSheet: View {
                     Label("Type instead", systemImage: "keyboard")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.inkSecondary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
                         .clayPill()
                 }
                 .buttonStyle(ClayPressButtonStyle())
@@ -198,7 +198,7 @@ struct VoiceCaptureSheet: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity)
-            .clayCard(fill: palette.surface, cornerRadius: 28, elevated: true)
+            .clayCard(material: palette.neutralMaterial, cornerRadius: 30, elevation: .hero)
             .padding(.horizontal, 24)
 
             Spacer()
@@ -229,7 +229,7 @@ struct VoiceCaptureSheet: View {
 
     private var reviewView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 8) {
                     Image(systemName: usedLocalLLM ? "sparkles" : "waveform")
                         .font(.caption.weight(.bold))
@@ -247,8 +247,8 @@ struct VoiceCaptureSheet: View {
                             .foregroundStyle(palette.inkSecondary)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
                 .clayPill()
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -260,8 +260,8 @@ struct VoiceCaptureSheet: View {
                         .foregroundStyle(palette.inkPrimary)
                         .frame(minHeight: 112)
                         .scrollContentBackground(.hidden)
-                        .padding(12)
-                        .clayInset(cornerRadius: 20)
+                        .padding(14)
+                        .clayInset(cornerRadius: 22)
                 }
 
                 if category == .symptom {
@@ -285,7 +285,7 @@ struct VoiceCaptureSheet: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .clayCard(fill: palette.surface, cornerRadius: 20, elevated: false)
+                .clayCard(material: palette.neutralMaterial, cornerRadius: 22, elevation: .card)
 
                 if !rawTranscript.isEmpty && rawTranscript != draftText {
                     DisclosureGroup("Original Parakeet transcript", isExpanded: $showRawTranscript) {
@@ -293,15 +293,15 @@ struct VoiceCaptureSheet: View {
                             .font(.footnote)
                             .foregroundStyle(palette.inkSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 6)
+                            .padding(.top, 8)
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(palette.inkSecondary)
                     .padding(16)
-                    .clayCard(fill: palette.surface, cornerRadius: 20, elevated: false)
+                    .clayCard(material: palette.neutralMaterial, cornerRadius: 22, elevation: .card)
                 }
 
-                VStack(spacing: 12) {
+                VStack(spacing: 14) {
                     Button {
                         saveEntry()
                     } label: {
@@ -309,8 +309,8 @@ struct VoiceCaptureSheet: View {
                             .font(.system(.headline, design: .rounded, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
+                            .padding(.vertical, 17)
+                            .clayCard(accentColor: accentColor, scheme: colorScheme, cornerRadius: 24, elevation: .hero)
                     }
                     .buttonStyle(ClayPressButtonStyle())
                     .disabled(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -321,8 +321,8 @@ struct VoiceCaptureSheet: View {
                         Label("Re-record", systemImage: "mic.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.inkSecondary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
                             .clayPill()
                     }
                     .buttonStyle(ClayPressButtonStyle())
@@ -331,21 +331,22 @@ struct VoiceCaptureSheet: View {
             }
             .padding(20)
         }
+        .scrollClipDisabled()
     }
 
     private var tagsEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Tags")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(palette.inkSecondary)
 
             if !tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         ForEach(tags, id: \.self) { tag in
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 Text(tag)
-                                    .font(.caption.weight(.semibold))
+                                    .font(.caption.weight(.bold))
                                 Button {
                                     tags.removeAll { $0 == tag }
                                 } label: {
@@ -354,13 +355,22 @@ struct VoiceCaptureSheet: View {
                                 }
                             }
                             .foregroundStyle(accentColor)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .clayPill(fill: badgeFill)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .clayPill(
+                                material: ClayMaterial(
+                                    fill: badgeFill,
+                                    innerLight: Color.white.opacity(colorScheme == .dark ? 0.16 : 0.75),
+                                    innerShade: Color.black.opacity(colorScheme == .dark ? 0.38 : 0.12),
+                                    ambientShadow: accentColor.opacity(0.18),
+                                    contactShadow: Color.black.opacity(0.08)
+                                )
+                            )
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 6)
                 }
+                .scrollClipDisabled()
             }
 
             HStack(spacing: 8) {
@@ -376,13 +386,13 @@ struct VoiceCaptureSheet: View {
                     .disabled(newTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .clayInset(cornerRadius: 16)
+            .padding(.vertical, 12)
+            .clayInset(cornerRadius: 18)
         }
     }
 
     private var manualInputView: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             Text(category.recordingPrompt)
                 .font(.subheadline)
                 .foregroundStyle(palette.inkSecondary)
@@ -392,7 +402,7 @@ struct VoiceCaptureSheet: View {
                 .frame(minHeight: 150)
                 .scrollContentBackground(.hidden)
                 .padding(14)
-                .clayInset(cornerRadius: 22)
+                .clayInset(cornerRadius: 24)
 
             Spacer()
 
@@ -403,8 +413,8 @@ struct VoiceCaptureSheet: View {
                     .font(.system(.headline, design: .rounded, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
+                    .padding(.vertical, 17)
+                    .clayCard(accentColor: accentColor, scheme: colorScheme, cornerRadius: 24, elevation: .hero)
             }
             .buttonStyle(ClayPressButtonStyle())
             .disabled(manualNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -430,9 +440,9 @@ struct VoiceCaptureSheet: View {
                     .foregroundStyle(palette.inkSecondary)
                     .multilineTextAlignment(.center)
             }
-            .padding(24)
+            .padding(26)
             .frame(maxWidth: .infinity)
-            .clayCard(fill: palette.surface, cornerRadius: 26, elevated: false)
+            .clayCard(material: palette.neutralMaterial, cornerRadius: 28, elevation: .card)
             .padding(.horizontal, 24)
 
             Spacer()
@@ -445,8 +455,8 @@ struct VoiceCaptureSheet: View {
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
+                        .padding(.vertical, 17)
+                        .clayCard(accentColor: accentColor, scheme: colorScheme, cornerRadius: 24, elevation: .hero)
                 }
                 .buttonStyle(ClayPressButtonStyle())
 
@@ -456,8 +466,8 @@ struct VoiceCaptureSheet: View {
                     Text("Type Entry Instead")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.inkSecondary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
                         .clayPill()
                 }
                 .buttonStyle(ClayPressButtonStyle())
@@ -639,7 +649,7 @@ struct SeveritySelector: View {
 
     var body: some View {
         let palette = ClayPalette(scheme: colorScheme)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Symptom Intensity")
                     .font(.caption.weight(.bold))
@@ -656,20 +666,23 @@ struct SeveritySelector: View {
                 }
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 ForEach(1...5, id: \.self) { level in
+                    let active = severity == level
                     Button {
-                        severity = severity == level ? nil : level
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                            severity = active ? nil : level
+                        }
                     } label: {
                         Text("\(level)")
                             .font(.subheadline.weight(.bold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .foregroundStyle(severity == level ? .white : palette.inkPrimary)
+                            .padding(.vertical, 12)
+                            .foregroundStyle(active ? .white : palette.inkPrimary)
                             .clayCard(
-                                fill: severity == level ? accentColor : palette.surface,
-                                cornerRadius: 15,
-                                elevated: severity == level
+                                material: active ? palette.accentMaterial(color: accentColor) : palette.neutralMaterial,
+                                cornerRadius: 16,
+                                elevation: .pill
                             )
                     }
                     .buttonStyle(ClayPressButtonStyle())
@@ -696,7 +709,7 @@ struct BristolScaleSelector: View {
 
     var body: some View {
         let palette = ClayPalette(scheme: colorScheme)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Bristol Stool Scale")
                     .font(.caption.weight(.bold))
@@ -713,20 +726,23 @@ struct BristolScaleSelector: View {
                 }
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 ForEach(1...7, id: \.self) { type in
+                    let active = bristolScale == type
                     Button {
-                        bristolScale = bristolScale == type ? nil : type
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                            bristolScale = active ? nil : type
+                        }
                     } label: {
                         Text("\(type)")
                             .font(.subheadline.weight(.bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
-                            .foregroundStyle(bristolScale == type ? .white : palette.inkPrimary)
+                            .foregroundStyle(active ? .white : palette.inkPrimary)
                             .clayCard(
-                                fill: bristolScale == type ? accentColor : palette.surface,
+                                material: active ? palette.accentMaterial(color: accentColor) : palette.neutralMaterial,
                                 cornerRadius: 14,
-                                elevated: bristolScale == type
+                                elevation: .pill
                             )
                     }
                     .buttonStyle(ClayPressButtonStyle())
