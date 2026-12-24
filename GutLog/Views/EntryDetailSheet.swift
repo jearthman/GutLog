@@ -108,28 +108,26 @@ struct EntryDetailSheet: View {
                                 .padding(.leading, 4)
 
                             if !draft.tags.isEmpty {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(draft.tags, id: \.self) { tag in
-                                            HStack(spacing: 5) {
-                                                Text(tag)
-                                                    .font(.caption.weight(.bold))
-                                                Button {
-                                                    draft.tags.removeAll { $0 == tag }
-                                                } label: {
-                                                    Image(systemName: "xmark")
-                                                        .font(.system(size: 9, weight: .bold))
-                                                }
+                                FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                                    ForEach(draft.tags, id: \.self) { tag in
+                                        HStack(spacing: 5) {
+                                            Text(tag)
+                                                .font(.caption.weight(.bold))
+                                                .lineLimit(1)
+                                            Button {
+                                                draft.tags.removeAll { $0 == tag }
+                                            } label: {
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 9, weight: .bold))
                                             }
-                                            .foregroundStyle(accent)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 7)
-                                            .background(badge, in: Capsule())
                                         }
+                                        .foregroundStyle(accent)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(badge, in: Capsule())
                                     }
-                                    .padding(.vertical, 2)
                                 }
-                                .scrollClipDisabled()
+                                .padding(.vertical, 2)
                             }
 
                             HStack(spacing: 8) {

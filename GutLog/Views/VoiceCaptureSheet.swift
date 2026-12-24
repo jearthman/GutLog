@@ -341,36 +341,34 @@ struct VoiceCaptureSheet: View {
                 .foregroundStyle(palette.inkSecondary)
 
             if !tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(tags, id: \.self) { tag in
-                            HStack(spacing: 6) {
-                                Text(tag)
-                                    .font(.caption.weight(.bold))
-                                Button {
-                                    tags.removeAll { $0 == tag }
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 9, weight: .bold))
-                                }
+                FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                    ForEach(tags, id: \.self) { tag in
+                        HStack(spacing: 6) {
+                            Text(tag)
+                                .font(.caption.weight(.bold))
+                                .lineLimit(1)
+                            Button {
+                                tags.removeAll { $0 == tag }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .bold))
                             }
-                            .foregroundStyle(accentColor)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .clayPill(
-                                material: ClayMaterial(
-                                    fill: badgeFill,
-                                    innerLight: Color.white.opacity(colorScheme == .dark ? 0.16 : 0.75),
-                                    innerShade: Color.black.opacity(colorScheme == .dark ? 0.38 : 0.12),
-                                    ambientShadow: accentColor.opacity(0.18),
-                                    contactShadow: Color.black.opacity(0.08)
-                                )
-                            )
                         }
+                        .foregroundStyle(accentColor)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .clayPill(
+                            material: ClayMaterial(
+                                fill: badgeFill,
+                                innerLight: Color.white.opacity(colorScheme == .dark ? 0.16 : 0.75),
+                                innerShade: Color.black.opacity(colorScheme == .dark ? 0.38 : 0.12),
+                                ambientShadow: accentColor.opacity(0.18),
+                                contactShadow: Color.black.opacity(0.08)
+                            )
+                        )
                     }
-                    .padding(.vertical, 6)
                 }
-                .scrollClipDisabled()
+                .padding(.vertical, 2)
             }
 
             HStack(spacing: 8) {

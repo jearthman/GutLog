@@ -279,19 +279,17 @@ private struct JournalEntryRow: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if !entry.tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(entry.tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(palette.inkSecondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(palette.surfaceInset, in: Capsule())
-                        }
+                FlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                    ForEach(entry.tags, id: \.self) { tag in
+                        Text(tag)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.inkSecondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(palette.surfaceInset, in: Capsule())
                     }
                 }
-                .scrollClipDisabled()
             }
         }
         .padding(18)
