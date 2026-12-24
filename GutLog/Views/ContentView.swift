@@ -6,31 +6,36 @@ struct ContentView: View {
     @Environment(ParakeetTranscriptionService.self) private var transcriptionService
 
     @State private var activeCaptureCategory: EntryCategory?
-    @State private var selectedEntry: JournalEntry?
     @State private var showingSettings = false
 
-    private var groupedEntries: [(date: Date, items: [JournalEntry])] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: store.entries) { entry in
-            calendar.startOfDay(for: entry.createdDate)
+    private var journalSubtitle: String {
+        if store.totalCount == 0 {
+            return "View your logged entries"
         }
-        return grouped
-            .map { (date: $0.key, items: $0.value) }
-            .sorted { $0.date > $1.date }
+        let totalLabel = store.totalCount == 1 ? "1 entry" : "\(store.totalCount) entries"
+        if store.todayCount > 0 {
+            return "\(totalLabel) · \(store.todayCount) today"
+        }
+        return totalLabel
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    headerSection
-                    captureButtonsSection
-                    timelineSection
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 36)
+            VStack(alignment: .leading, spacing: 0) {
+                headerSection
+                    .padding(.top, 12)
+
+                Spacer(minLength: 20)
+
+                captureButtonsSection
+
+                Spacer(minLength: 24)
+
+                journalNavigationButton
+                    .padding(.bottom, 16)
             }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -47,9 +52,6 @@ struct ContentView: View {
             }
             .sheet(item: $activeCaptureCategory) { category in
                 VoiceCaptureSheet(category: category)
-            }
-            .sheet(item: $selectedEntry) { entry in
-                EntryDetailSheet(entry: entry)
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsSheet()
@@ -72,7 +74,7 @@ struct ContentView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 Text("GutLog")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
 
                 Spacer()
@@ -90,7 +92,7 @@ struct ContentView: View {
     }
 
     private var captureButtonsSection: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             ForEach(EntryCategory.allCases) { category in
                 CategoryVoiceCard(category: category) {
                     let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -101,100 +103,45 @@ struct ContentView: View {
         }
     }
 
-    private var timelineSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Journal")
-                    .font(.headline.weight(.semibold))
+    private var journalNavigationButton: some View {
+        NavigationLink {
+            JournalView()
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(.tertiarySystemGroupedBackground))
+                        .frame(width: 42, height: 42)
+
+                    Image(systemName: "book.pages")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Journal")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                    Text(journalSubtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
-
-            filterBar
-
-            if groupedEntries.isEmpty {
-                emptyStateCard
-            } else {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    ForEach(groupedEntries, id: \.date) { group in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(daySectionTitle(for: group.date))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, 4)
-
-                            VStack(spacing: 8) {
-                                ForEach(group.items) { entry in
-                                    JournalEntryRow(entry: entry)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            selectedEntry = entry
-                                        }
-                                        .contextMenu {
-                                            Button(role: .destructive) {
-                                                withAnimation {
-                                                    _ = store.deleteEntry(id: entry.id)
-                                                }
-                                            } label: {
-                                                Label("Delete Entry", systemImage: "trash")
-                                            }
-                                        }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(
+                Color(.secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
         }
-        .padding(.top, 4)
-    }
-
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FilterChip(
-                    title: "All",
-                    isSelected: store.selectedFilter == nil,
-                    accent: .primary
-                ) {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        store.selectedFilter = nil
-                    }
-                }
-
-                ForEach(EntryCategory.allCases) { category in
-                    FilterChip(
-                        title: category.shortTitle,
-                        isSelected: store.selectedFilter == category,
-                        accent: category.accentColor
-                    ) {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            store.selectedFilter = store.selectedFilter == category ? nil : category
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var emptyStateCard: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "waveform.and.mic")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-
-            Text(store.selectedFilter == nil ? "Your journal is empty" : "No \(store.selectedFilter!.shortTitle.lowercased()) logs yet")
-                .font(.subheadline.weight(.semibold))
-
-            Text("Tap any card above and speak naturally. Parakeet transcribes privately on your iPhone.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 32)
-        .padding(.horizontal, 20)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .buttonStyle(CardPressButtonStyle())
     }
 
     private var modelStatusPill: some View {
@@ -230,17 +177,6 @@ struct ContentView: View {
             return .secondary.opacity(0.6)
         }
     }
-
-    private func daySectionTitle(for date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) {
-            return "TODAY"
-        }
-        if calendar.isDateInYesterday(date) {
-            return "YESTERDAY"
-        }
-        return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased()
-    }
 }
 
 private struct CategoryVoiceCard: View {
@@ -253,7 +189,7 @@ private struct CategoryVoiceCard: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(category.softBackground)
-                        .frame(width: 50, height: 50)
+                        .frame(width: 52, height: 52)
 
                     Image(systemName: category.systemImage)
                         .font(.title3.weight(.semibold))
@@ -275,7 +211,7 @@ private struct CategoryVoiceCard: View {
                 ZStack {
                     Circle()
                         .fill(category.accentColor)
-                        .frame(width: 42, height: 42)
+                        .frame(width: 44, height: 44)
 
                     Image(systemName: "mic.fill")
                         .font(.subheadline.weight(.semibold))
@@ -283,7 +219,7 @@ private struct CategoryVoiceCard: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 16)
+            .padding(.vertical, 18)
             .background(
                 Color(.secondarySystemGroupedBackground),
                 in: RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -303,101 +239,5 @@ private struct CardPressButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
             .opacity(configuration.isPressed ? 0.92 : 1.0)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
-    }
-}
-
-private struct FilterChip: View {
-    let title: String
-    let isSelected: Bool
-    let accent: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(isSelected ? Color(.systemBackground) : .secondary)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 7)
-                .background(
-                    isSelected ? accent : Color(.secondarySystemGroupedBackground),
-                    in: Capsule()
-                )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct JournalEntryRow: View {
-    let entry: JournalEntry
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: entry.category.systemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(entry.category.accentColor)
-
-                Text(entry.category.shortTitle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(entry.category.accentColor)
-
-                if let bristol = entry.bristolScale {
-                    Text("Bristol \(bristol)")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(entry.category.accentColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(entry.category.softBackground, in: Capsule())
-                }
-
-                if let severity = entry.severity {
-                    Text("Severity \(severity)/5")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(entry.category.accentColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(entry.category.softBackground, in: Capsule())
-                }
-
-                Spacer()
-
-                if entry.usedLocalLLM {
-                    Image(systemName: "sparkles")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Polished with on-device LLM")
-                }
-
-                Text(entry.createdDate.formatted(date: .omitted, time: .shortened))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Text(entry.polishedText)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !entry.tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(entry.tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
-                        }
-                    }
-                }
-            }
-        }
-        .padding(14)
-        .background(
-            Color(.secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
     }
 }

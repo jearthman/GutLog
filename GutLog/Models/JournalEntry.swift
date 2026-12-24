@@ -28,7 +28,7 @@ enum EntryCategory: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .meal: "Meals, snacks & drinks"
         case .symptom: "Bloating, cramps & comfort"
-        case .bowelMovement: "Timing, comfort & Bristol type"
+        case .bowelMovement: "Timing & Bristol type"
         }
     }
 
