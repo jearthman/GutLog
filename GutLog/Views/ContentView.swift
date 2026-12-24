@@ -2,11 +2,17 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(BloodJournalStore.self) private var store
     @Environment(ParakeetTranscriptionService.self) private var transcriptionService
+    @Environment(TimeOfDayThemeManager.self) private var themeManager
 
     @State private var activeCaptureCategory: EntryCategory?
     @State private var showingSettings = false
+
+    private var palette: ClayPalette {
+        ClayPalette(scheme: colorScheme)
+    }
 
     private var journalSubtitle: String {
         if store.totalCount == 0 {
@@ -21,22 +27,25 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 0) {
-                headerSection
-                    .padding(.top, 12)
+            ZStack {
+                ClayCanvasBackground()
 
-                Spacer(minLength: 20)
+                VStack(alignment: .leading, spacing: 0) {
+                    headerSection
+                        .padding(.top, 10)
 
-                captureButtonsSection
+                    Spacer(minLength: 18)
 
-                Spacer(minLength: 24)
+                    captureButtonsSection
 
-                journalNavigationButton
-                    .padding(.bottom, 16)
+                    Spacer(minLength: 22)
+
+                    journalNavigationButton
+                        .padding(.bottom, 18)
+                }
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -44,8 +53,8 @@ struct ContentView: View {
                         showingSettings = true
                     } label: {
                         Image(systemName: "slider.horizontal.3")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.inkPrimary)
                     }
                     .accessibilityLabel("Settings")
                 }
@@ -62,10 +71,16 @@ struct ContentView: View {
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center) {
-                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased())
-                    .font(.caption.weight(.semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Image(systemName: colorScheme == .dark ? "moon.stars.fill" : "sun.max.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(palette.journalIconInk)
+
+                    Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased())
+                        .font(.caption.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(palette.inkSecondary)
+                }
 
                 Spacer()
 
@@ -75,24 +90,24 @@ struct ContentView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("GutLog")
                     .font(.system(size: 36, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(palette.inkPrimary)
 
                 Spacer()
 
                 if store.todayCount > 0 {
                     Text("\(store.todayCount) today")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(palette.inkSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .clayPill()
                 }
             }
         }
     }
 
     private var captureButtonsSection: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             ForEach(EntryCategory.allCases) { category in
                 CategoryVoiceCard(category: category) {
                     let generator = UIImpactFeedbackGenerator(style: .medium)
@@ -109,39 +124,40 @@ struct ContentView: View {
         } label: {
             HStack(spacing: 14) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(.tertiarySystemGroupedBackground))
-                        .frame(width: 42, height: 42)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(palette.journalBadgeFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(palette.topSpecular.opacity(0.75), lineWidth: 1)
+                        )
+                        .frame(width: 44, height: 44)
 
-                    Image(systemName: "book.pages")
+                    Image(systemName: "book.pages.fill")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.journalIconInk)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Journal")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(palette.inkPrimary)
 
                     Text(journalSubtitle)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.inkSecondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(palette.inkTertiary)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .background(
-                Color(.secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-            )
+            .clayCard(fill: palette.journalCardFill, cornerRadius: 24, elevated: true)
         }
-        .buttonStyle(CardPressButtonStyle())
+        .buttonStyle(ClayPressButtonStyle())
     }
 
     private var modelStatusPill: some View {
@@ -153,91 +169,76 @@ struct ContentView: View {
                     .fill(statusDotColor)
                     .frame(width: 7, height: 7)
                 Text(transcriptionService.state.statusPillText)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.inkSecondary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .clayPill()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ClayPressButtonStyle())
     }
 
     private var statusDotColor: Color {
         switch transcriptionService.state {
         case .ready:
-            return .green
+            return Color(red: 0.42, green: 0.74, blue: 0.56)
         case .cachedOnDisk:
-            return .teal
+            return Color(red: 0.45, green: 0.72, blue: 0.70)
         case .downloading, .loading:
-            return .orange
+            return Color(red: 0.90, green: 0.65, blue: 0.36)
         case .failed:
-            return .red
+            return Color(red: 0.88, green: 0.45, blue: 0.45)
         case .idle:
-            return .secondary.opacity(0.6)
+            return palette.inkTertiary
         }
     }
 }
 
 private struct CategoryVoiceCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let category: EntryCategory
     let action: () -> Void
 
     var body: some View {
+        let palette = ClayPalette(scheme: colorScheme)
+        let accent = category.accentColor(for: colorScheme)
+
         Button(action: action) {
             HStack(spacing: 16) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(category.softBackground)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(category.badgeFill(for: colorScheme))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(palette.topSpecular.opacity(0.8), lineWidth: 1.2)
+                        )
                         .frame(width: 52, height: 52)
 
                     Image(systemName: category.systemImage)
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(category.accentColor)
+                        .foregroundStyle(accent)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(category.title)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(.title3, design: .rounded, weight: .bold))
+                        .foregroundStyle(palette.inkPrimary)
 
                     Text(category.subtitle)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.inkSecondary)
+                        .lineLimit(1)
                 }
 
                 Spacer()
 
-                ZStack {
-                    Circle()
-                        .fill(category.accentColor)
-                        .frame(width: 44, height: 44)
-
-                    Image(systemName: "mic.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                }
+                ClayOrb(color: accent, systemImage: "mic.fill", size: 46)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 18)
-            .background(
-                Color(.secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(category.accentColor.opacity(0.14), lineWidth: 1)
-            )
+            .clayCard(fill: category.cardFill(for: colorScheme), cornerRadius: 26, elevated: true)
         }
-        .buttonStyle(CardPressButtonStyle())
-    }
-}
-
-private struct CardPressButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .opacity(configuration.isPressed ? 0.92 : 1.0)
-            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+        .buttonStyle(ClayPressButtonStyle())
     }
 }

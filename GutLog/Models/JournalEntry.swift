@@ -48,16 +48,16 @@ enum EntryCategory: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
-    var accentColor: Color {
-        switch self {
-        case .meal: Color(red: 0.78, green: 0.42, blue: 0.22)
-        case .symptom: Color(red: 0.22, green: 0.51, blue: 0.45)
-        case .bowelMovement: Color(red: 0.44, green: 0.39, blue: 0.58)
-        }
+    func accentColor(for scheme: ColorScheme) -> Color {
+        ClayPalette(scheme: scheme).accent(for: self)
     }
 
-    var softBackground: Color {
-        accentColor.opacity(0.11)
+    func cardFill(for scheme: ColorScheme) -> Color {
+        ClayPalette(scheme: scheme).cardFill(for: self)
+    }
+
+    func badgeFill(for scheme: ColorScheme) -> Color {
+        ClayPalette(scheme: scheme).badgeFill(for: self)
     }
 }
 
@@ -118,6 +118,22 @@ enum PolishStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+enum ThemeMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case autoTime
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .autoTime: "Automatic (Time of Day)"
+        case .light: "Day (Cream Light)"
+        case .dark: "Night (Cocoa Dark)"
+        }
+    }
+}
+
 /// Thin Swift view DTO decoded directly from Blood `gutcore.JournalEntry`.
 struct JournalEntry: Identifiable, Codable, Equatable, Sendable {
     var id: String
@@ -144,6 +160,38 @@ struct AppPreferences: Codable, Equatable, Sendable {
     var enableLocalLLMPolish: Bool = true
     var polishStyle: PolishStyle = .conciseJournal
     var autoSaveAfterRecording: Bool = false
+    var themeMode: ThemeMode = .autoTime
+
+    enum CodingKeys: String, CodingKey {
+        case selectedParakeetModel
+        case enableLocalLLMPolish
+        case polishStyle
+        case autoSaveAfterRecording
+        case themeMode
+    }
+
+    init(
+        selectedParakeetModel: ParakeetModelChoice = .redux,
+        enableLocalLLMPolish: Bool = true,
+        polishStyle: PolishStyle = .conciseJournal,
+        autoSaveAfterRecording: Bool = false,
+        themeMode: ThemeMode = .autoTime
+    ) {
+        self.selectedParakeetModel = selectedParakeetModel
+        self.enableLocalLLMPolish = enableLocalLLMPolish
+        self.polishStyle = polishStyle
+        self.autoSaveAfterRecording = autoSaveAfterRecording
+        self.themeMode = themeMode
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        selectedParakeetModel = try c.decodeIfPresent(ParakeetModelChoice.self, forKey: .selectedParakeetModel) ?? .redux
+        enableLocalLLMPolish = try c.decodeIfPresent(Bool.self, forKey: .enableLocalLLMPolish) ?? true
+        polishStyle = try c.decodeIfPresent(PolishStyle.self, forKey: .polishStyle) ?? .conciseJournal
+        autoSaveAfterRecording = try c.decodeIfPresent(Bool.self, forKey: .autoSaveAfterRecording) ?? false
+        themeMode = try c.decodeIfPresent(ThemeMode.self, forKey: .themeMode) ?? .autoTime
+    }
 }
 
 /// Snapshot decoded directly from Blood `gutcore.JournalSnapshot`.

@@ -68,6 +68,8 @@ pub fn encode_preferences_json(p: AppPreferences) -> str {
     b.push_str(std.json.encode(PolishStyle.as_str(p.polish_style)))
     b.push_str(",\"autoSaveAfterRecording\":")
     b.push_str(if p.auto_save_after_recording { "true" } else { "false" })
+    b.push_str(",\"themeMode\":")
+    b.push_str(std.json.encode(ThemeMode.as_str(p.theme_mode)))
     b.push_str("}")
     b.to_str() ?? "{}"
 }
@@ -285,6 +287,10 @@ pub fn decode_preferences_json(raw: str) -> AppPreferences {
                 } else if k == "autoSaveAfterRecording" {
                     if json_as_bool(values[i]) is .Some(v) {
                         p.auto_save_after_recording = v
+                    }
+                } else if k == "themeMode" {
+                    if json_as_str(values[i]) is .Some(v) {
+                        p.theme_mode = ThemeMode.from_str(v)
                     }
                 }
             }

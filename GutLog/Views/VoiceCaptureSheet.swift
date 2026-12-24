@@ -4,6 +4,7 @@ import UIKit
 struct VoiceCaptureSheet: View {
     let category: EntryCategory
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(BloodJournalStore.self) private var store
     @Environment(ParakeetTranscriptionService.self) private var transcriptionService
@@ -27,6 +28,18 @@ struct VoiceCaptureSheet: View {
 
     private let polisher = LocalEntryPolisher()
 
+    private var palette: ClayPalette {
+        ClayPalette(scheme: colorScheme)
+    }
+
+    private var accentColor: Color {
+        category.accentColor(for: colorScheme)
+    }
+
+    private var badgeFill: Color {
+        category.badgeFill(for: colorScheme)
+    }
+
     enum CapturePhase: Equatable {
         case preparing
         case recording
@@ -38,22 +51,25 @@ struct VoiceCaptureSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch phase {
-                case .preparing, .recording:
-                    recordingView
-                case .processing:
-                    processingView
-                case .review:
-                    reviewView
-                case .manualInput:
-                    manualInputView
-                case .failed:
-                    errorView
+            ZStack {
+                ClayCanvasBackground()
+
+                Group {
+                    switch phase {
+                    case .preparing, .recording:
+                        recordingView
+                    case .processing:
+                        processingView
+                    case .review:
+                        reviewView
+                    case .manualInput:
+                        manualInputView
+                    case .failed:
+                        errorView
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .navigationTitle(category.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -62,6 +78,7 @@ struct VoiceCaptureSheet: View {
                         recorder.cancelRecording()
                         dismiss()
                     }
+                    .foregroundStyle(palette.inkPrimary)
                 }
             }
         }
@@ -80,33 +97,34 @@ struct VoiceCaptureSheet: View {
         VStack(spacing: 28) {
             Spacer()
 
-            VStack(spacing: 12) {
+            VStack(spacing: 14) {
                 ZStack {
                     Circle()
-                        .fill(category.accentColor.opacity(0.14 + Double(recorder.audioLevel) * 0.2))
-                        .frame(width: 96, height: 96)
-                        .scaleEffect(1.0 + CGFloat(recorder.audioLevel) * 0.18)
+                        .fill(badgeFill.opacity(0.65))
+                        .frame(width: 118, height: 118)
+                        .scaleEffect(1.0 + CGFloat(recorder.audioLevel) * 0.22)
                         .animation(.easeOut(duration: 0.08), value: recorder.audioLevel)
 
-                    Image(systemName: category.systemImage)
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(category.accentColor)
+                    ClayOrb(color: accentColor, systemImage: category.systemImage, size: 84)
                 }
 
                 Text(formattedDuration(recorder.elapsedTime))
-                    .font(.system(size: 32, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(palette.inkPrimary)
 
                 Text(category.recordingPrompt)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.inkSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
             }
 
-            WaveformView(levels: recorder.levelHistory, accentColor: category.accentColor)
+            WaveformView(levels: recorder.levelHistory, accentColor: accentColor)
                 .frame(height: 56)
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+                .clayInset(cornerRadius: 22)
+                .padding(.horizontal, 24)
 
             Spacer()
 
@@ -118,13 +136,14 @@ struct VoiceCaptureSheet: View {
                         Image(systemName: "stop.fill")
                             .font(.subheadline.weight(.bold))
                         Text("Done Speaking")
-                            .font(.headline)
+                            .font(.system(.headline, design: .rounded, weight: .bold))
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 17)
-                    .background(category.accentColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
                 }
+                .buttonStyle(ClayPressButtonStyle())
                 .disabled(phase != .recording)
 
                 Button {
@@ -132,10 +151,13 @@ struct VoiceCaptureSheet: View {
                     phase = .manualInput
                 } label: {
                     Label("Type instead", systemImage: "keyboard")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.inkSecondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .clayPill()
                 }
-                .padding(.vertical, 4)
+                .buttonStyle(ClayPressButtonStyle())
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
@@ -146,32 +168,38 @@ struct VoiceCaptureSheet: View {
         VStack(spacing: 20) {
             Spacer()
 
-            ProgressView()
-                .controlSize(.large)
-                .tint(category.accentColor)
+            VStack(spacing: 16) {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(accentColor)
 
-            VStack(spacing: 8) {
-                Text(processingHeadline)
-                    .font(.headline)
+                VStack(spacing: 8) {
+                    Text(processingHeadline)
+                        .font(.system(.headline, design: .rounded, weight: .bold))
+                        .foregroundStyle(palette.inkPrimary)
 
-                Text(processingSubtext)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-
-            if case .downloading(_, let progress) = transcriptionService.state {
-                VStack(spacing: 6) {
-                    ProgressView(value: progress)
-                        .tint(category.accentColor)
-                        .frame(maxWidth: 240)
-                    Text("\(Int(progress * 100))% downloaded")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    Text(processingSubtext)
+                        .font(.footnote)
+                        .foregroundStyle(palette.inkSecondary)
+                        .multilineTextAlignment(.center)
                 }
-                .padding(.top, 4)
+
+                if case .downloading(_, let progress) = transcriptionService.state {
+                    VStack(spacing: 6) {
+                        ProgressView(value: progress)
+                            .tint(accentColor)
+                            .frame(maxWidth: 220)
+                        Text("\(Int(progress * 100))% downloaded")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(palette.inkSecondary)
+                    }
+                    .padding(.top, 4)
+                }
             }
+            .padding(28)
+            .frame(maxWidth: .infinity)
+            .clayCard(fill: palette.surface, cornerRadius: 28, elevated: true)
+            .padding(.horizontal, 24)
 
             Spacer()
         }
@@ -204,91 +232,100 @@ struct VoiceCaptureSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 8) {
                     Image(systemName: usedLocalLLM ? "sparkles" : "waveform")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(category.accentColor)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(accentColor)
 
                     Text(usedLocalLLM ? "Reworded by Apple On-Device LLM" : "Polished locally by Blood core")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.inkSecondary)
 
                     Spacer()
 
                     if audioDuration > 0 {
                         Text(formattedDuration(audioDuration))
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.inkSecondary)
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .clayPill()
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Journal Entry")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(palette.inkSecondary)
 
                     TextEditor(text: $draftText)
-                        .frame(minHeight: 110)
+                        .foregroundStyle(palette.inkPrimary)
+                        .frame(minHeight: 112)
                         .scrollContentBackground(.hidden)
                         .padding(12)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clayInset(cornerRadius: 20)
                 }
 
                 if category == .symptom {
-                    SeveritySelector(severity: $severity, accentColor: category.accentColor)
+                    SeveritySelector(severity: $severity, accentColor: accentColor)
                 }
 
                 if category == .bowelMovement {
-                    BristolScaleSelector(bristolScale: $bristolScale, accentColor: category.accentColor)
+                    BristolScaleSelector(bristolScale: $bristolScale, accentColor: accentColor)
                 }
 
                 tagsEditor
 
                 HStack {
                     Text("Time")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.inkSecondary)
                     Spacer()
                     DatePicker("", selection: $entryDate, displayedComponents: [.date, .hourAndMinute])
                         .labelsHidden()
+                        .tint(accentColor)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .clayCard(fill: palette.surface, cornerRadius: 20, elevated: false)
 
                 if !rawTranscript.isEmpty && rawTranscript != draftText {
                     DisclosureGroup("Original Parakeet transcript", isExpanded: $showRawTranscript) {
                         Text(rawTranscript)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.inkSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 6)
                     }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(palette.inkSecondary)
+                    .padding(16)
+                    .clayCard(fill: palette.surface, cornerRadius: 20, elevated: false)
                 }
 
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     Button {
                         saveEntry()
                     } label: {
                         Text("Save to Journal")
-                            .font(.headline)
+                            .font(.system(.headline, design: .rounded, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 16)
-                            .background(category.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
                     }
+                    .buttonStyle(ClayPressButtonStyle())
                     .disabled(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                     Button {
                         Task { await beginRecording() }
                     } label: {
                         Label("Re-record", systemImage: "mic.fill")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.inkSecondary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .clayPill()
                     }
-                    .padding(.vertical, 4)
+                    .buttonStyle(ClayPressButtonStyle())
                 }
                 .padding(.top, 6)
             }
@@ -299,8 +336,8 @@ struct VoiceCaptureSheet: View {
     private var tagsEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Tags")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(palette.inkSecondary)
 
             if !tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -308,7 +345,7 @@ struct VoiceCaptureSheet: View {
                         ForEach(tags, id: \.self) { tag in
                             HStack(spacing: 5) {
                                 Text(tag)
-                                    .font(.caption.weight(.medium))
+                                    .font(.caption.weight(.semibold))
                                 Button {
                                     tags.removeAll { $0 == tag }
                                 } label: {
@@ -316,12 +353,13 @@ struct VoiceCaptureSheet: View {
                                         .font(.system(size: 9, weight: .bold))
                                 }
                             }
-                            .foregroundStyle(category.accentColor)
-                            .padding(.horizontal, 10)
+                            .foregroundStyle(accentColor)
+                            .padding(.horizontal, 11)
                             .padding(.vertical, 6)
-                            .background(category.softBackground, in: Capsule())
+                            .clayPill(fill: badgeFill)
                         }
                     }
+                    .padding(.vertical, 2)
                 }
             }
 
@@ -329,16 +367,17 @@ struct VoiceCaptureSheet: View {
                 TextField("Add tag (e.g. dairy, coffee, mild)", text: $newTagText)
                     .textInputAutocapitalization(.never)
                     .font(.subheadline)
+                    .foregroundStyle(palette.inkPrimary)
                     .onSubmit(addTag)
 
                 Button("Add", action: addTag)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(category.accentColor)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(accentColor)
                     .disabled(newTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .clayInset(cornerRadius: 16)
         }
     }
 
@@ -346,13 +385,14 @@ struct VoiceCaptureSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(category.recordingPrompt)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.inkSecondary)
 
             TextEditor(text: $manualNoteText)
+                .foregroundStyle(palette.inkPrimary)
                 .frame(minHeight: 150)
                 .scrollContentBackground(.hidden)
-                .padding(12)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(14)
+                .clayInset(cornerRadius: 22)
 
             Spacer()
 
@@ -360,12 +400,13 @@ struct VoiceCaptureSheet: View {
                 processTypedNote()
             } label: {
                 Text(store.preferences.enableLocalLLMPolish ? "Polish & Continue" : "Continue")
-                    .font(.headline)
+                    .font(.system(.headline, design: .rounded, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(category.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
             }
+            .buttonStyle(ClayPressButtonStyle())
             .disabled(manualNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(20)
@@ -375,41 +416,51 @@ struct VoiceCaptureSheet: View {
         VStack(spacing: 18) {
             Spacer()
 
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 38))
-                .foregroundStyle(.orange)
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 36))
+                    .foregroundStyle(Color(red: 0.90, green: 0.62, blue: 0.34))
 
-            Text("Couldn't Process Recording")
-                .font(.headline)
+                Text("Couldn't Process Recording")
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                    .foregroundStyle(palette.inkPrimary)
 
-            Text(errorMessage)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
+                Text(errorMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.inkSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+            .clayCard(fill: palette.surface, cornerRadius: 26, elevated: false)
+            .padding(.horizontal, 24)
 
             Spacer()
 
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 Button {
                     Task { await beginRecording() }
                 } label: {
                     Label("Try Recording Again", systemImage: "mic.fill")
-                        .font(.headline)
+                        .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
-                        .background(category.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clayCard(fill: accentColor, cornerRadius: 22, elevated: true)
                 }
+                .buttonStyle(ClayPressButtonStyle())
 
                 Button {
                     phase = .manualInput
                 } label: {
                     Text("Type Entry Instead")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.inkSecondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .clayPill()
                 }
-                .padding(.vertical, 6)
+                .buttonStyle(ClayPressButtonStyle())
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
@@ -574,7 +625,7 @@ struct WaveformView: View {
                 Capsule()
                     .fill(accentColor.opacity(0.35 + Double(level) * 0.65))
                     .frame(maxWidth: .infinity)
-                    .frame(height: max(6, CGFloat(level) * 52))
+                    .frame(height: max(6, CGFloat(level) * 50))
                     .animation(.easeOut(duration: 0.08), value: level)
             }
         }
@@ -582,24 +633,26 @@ struct WaveformView: View {
 }
 
 struct SeveritySelector: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Binding var severity: Int?
     let accentColor: Color
 
     var body: some View {
+        let palette = ClayPalette(scheme: colorScheme)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Symptom Intensity")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(palette.inkSecondary)
                 Spacer()
                 if let severity {
                     Text("\(severity)/5")
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(accentColor)
                 } else {
                     Text("Optional")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.inkTertiary)
                 }
             }
 
@@ -609,16 +662,17 @@ struct SeveritySelector: View {
                         severity = severity == level ? nil : level
                     } label: {
                         Text("\(level)")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.bold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .foregroundStyle(severity == level ? .white : .primary)
-                            .background(
-                                severity == level ? accentColor : Color(.secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .padding(.vertical, 11)
+                            .foregroundStyle(severity == level ? .white : palette.inkPrimary)
+                            .clayCard(
+                                fill: severity == level ? accentColor : palette.surface,
+                                cornerRadius: 15,
+                                elevated: severity == level
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ClayPressButtonStyle())
                 }
             }
         }
@@ -626,6 +680,7 @@ struct SeveritySelector: View {
 }
 
 struct BristolScaleSelector: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Binding var bristolScale: Int?
     let accentColor: Color
 
@@ -640,20 +695,21 @@ struct BristolScaleSelector: View {
     ]
 
     var body: some View {
+        let palette = ClayPalette(scheme: colorScheme)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Bristol Stool Scale")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(palette.inkSecondary)
                 Spacer()
                 if let bristolScale, let desc = descriptions[bristolScale] {
                     Text("Type \(bristolScale) · \(desc)")
-                        .font(.caption.weight(.medium))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(accentColor)
                 } else {
                     Text("Optional")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(palette.inkTertiary)
                 }
             }
 
@@ -663,16 +719,17 @@ struct BristolScaleSelector: View {
                         bristolScale = bristolScale == type ? nil : type
                     } label: {
                         Text("\(type)")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.bold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .foregroundStyle(bristolScale == type ? .white : .primary)
-                            .background(
-                                bristolScale == type ? accentColor : Color(.secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .padding(.vertical, 11)
+                            .foregroundStyle(bristolScale == type ? .white : palette.inkPrimary)
+                            .clayCard(
+                                fill: bristolScale == type ? accentColor : palette.surface,
+                                cornerRadius: 14,
+                                elevated: bristolScale == type
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ClayPressButtonStyle())
                 }
             }
         }

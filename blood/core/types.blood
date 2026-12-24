@@ -93,6 +93,28 @@ pub fn PolishStyle.from_str(s: str) -> PolishStyle {
     .ConciseJournal
 }
 
+/// Appearance mode: automatic light/dark switching by time of day, or manual lock.
+@derive(Copy, Eq, Show)
+pub enum ThemeMode {
+    AutoTime
+    Light
+    Dark
+}
+
+pub fn ThemeMode.as_str(m: ThemeMode) -> str {
+    match m {
+        .AutoTime => "autoTime"
+        .Light => "light"
+        .Dark => "dark"
+    }
+}
+
+pub fn ThemeMode.from_str(s: str) -> ThemeMode {
+    if s == "light" { return .Light }
+    if s == "dark" { return .Dark }
+    .AutoTime
+}
+
 /// One persisted gut journal entry owned by Blood.
 @derive(Eq, Show)
 pub struct JournalEntry {
@@ -127,6 +149,7 @@ pub struct AppPreferences {
     pub enable_local_llm_polish: bool = true
     pub polish_style: PolishStyle = .ConciseJournal
     pub auto_save_after_recording: bool = false
+    pub theme_mode: ThemeMode = .AutoTime
 }
 
 /// Complete state snapshot sent over the C ABI to the thin iOS SwiftUI shell.

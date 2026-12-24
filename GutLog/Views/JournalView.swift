@@ -1,9 +1,14 @@
 import SwiftUI
 
 struct JournalView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(BloodJournalStore.self) private var store
 
     @State private var selectedEntry: JournalEntry?
+
+    private var palette: ClayPalette {
+        ClayPalette(scheme: colorScheme)
+    }
 
     private var groupedEntries: [(date: Date, items: [JournalEntry])] {
         let calendar = Calendar.current
@@ -16,55 +21,78 @@ struct JournalView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            filterBar
+        ZStack {
+            ClayCanvasBackground()
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Rendered directly in-view so the title appears instantaneously with zero
+                // NavigationStack .inline -> .large pop-in delay.
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Journal")
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundStyle(palette.inkPrimary)
+
+                    Spacer()
+
+                    if store.totalCount > 0 {
+                        Text(store.totalCount == 1 ? "1 entry" : "\(store.totalCount) entries")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.inkSecondary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5)
+                            .clayPill()
+                    }
+                }
                 .padding(.horizontal, 20)
-                .padding(.top, 8)
+                .padding(.top, 4)
                 .padding(.bottom, 12)
 
-            if groupedEntries.isEmpty {
-                emptyStateView
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        ForEach(groupedEntries, id: \.date) { group in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(daySectionTitle(for: group.date))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.leading, 4)
+                filterBar
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 14)
 
-                                VStack(spacing: 8) {
-                                    ForEach(group.items) { entry in
-                                        JournalEntryRow(entry: entry)
-                                            .contentShape(Rectangle())
-                                            .onTapGesture {
-                                                selectedEntry = entry
-                                            }
-                                            .contextMenu {
-                                                Button(role: .destructive) {
-                                                    withAnimation {
-                                                        _ = store.deleteEntry(id: entry.id)
-                                                    }
-                                                } label: {
-                                                    Label("Delete Entry", systemImage: "trash")
+                if groupedEntries.isEmpty {
+                    emptyStateView
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 22) {
+                            ForEach(groupedEntries, id: \.date) { group in
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(daySectionTitle(for: group.date))
+                                        .font(.caption.weight(.bold))
+                                        .tracking(0.7)
+                                        .foregroundStyle(palette.inkSecondary)
+                                        .padding(.leading, 6)
+
+                                    VStack(spacing: 12) {
+                                        ForEach(group.items) { entry in
+                                            JournalEntryRow(entry: entry)
+                                                .contentShape(Rectangle())
+                                                .onTapGesture {
+                                                    selectedEntry = entry
                                                 }
-                                            }
+                                                .contextMenu {
+                                                    Button(role: .destructive) {
+                                                        withAnimation {
+                                                            _ = store.deleteEntry(id: entry.id)
+                                                        }
+                                                    } label: {
+                                                        Label("Delete Entry", systemImage: "trash")
+                                                    }
+                                                }
+                                        }
                                     }
                                 }
                             }
                         }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 4)
+                        .padding(.bottom, 34)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
-                    .padding(.bottom, 32)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle("Journal")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if store.totalCount > 0 {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -73,7 +101,8 @@ struct JournalView: View {
                         subject: Text("GutLog Journal Export")
                     ) {
                         Image(systemName: "square.and.arrow.up")
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.inkPrimary)
                     }
                     .accessibilityLabel("Export Journal")
                 }
@@ -86,13 +115,14 @@ struct JournalView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 JournalFilterChip(
                     title: "All",
                     isSelected: store.selectedFilter == nil,
-                    accent: .primary
+                    selectedFill: palette.inkPrimary,
+                    selectedInk: palette.canvasTop
                 ) {
-                    withAnimation(.snappy(duration: 0.2)) {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                         store.selectedFilter = nil
                     }
                 }
@@ -101,33 +131,48 @@ struct JournalView: View {
                     JournalFilterChip(
                         title: category.shortTitle,
                         isSelected: store.selectedFilter == category,
-                        accent: category.accentColor
+                        selectedFill: category.accentColor(for: colorScheme),
+                        selectedInk: .white
                     ) {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                             store.selectedFilter = store.selectedFilter == category ? nil : category
                         }
                     }
                 }
             }
+            .padding(.vertical, 4)
         }
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Spacer()
 
-            Image(systemName: "book.closed")
-                .font(.title)
-                .foregroundStyle(.secondary)
+            VStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(palette.journalBadgeFill)
+                        .frame(width: 60, height: 60)
+                    Image(systemName: "book.closed.fill")
+                        .font(.title2)
+                        .foregroundStyle(palette.journalIconInk)
+                }
 
-            Text(store.selectedFilter == nil ? "No entries yet" : "No \(store.selectedFilter!.shortTitle.lowercased()) logs yet")
-                .font(.headline)
+                Text(store.selectedFilter == nil ? "No entries yet" : "No \(store.selectedFilter!.shortTitle.lowercased()) logs yet")
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                    .foregroundStyle(palette.inkPrimary)
 
-            Text("Go back and tap any of the three cards to record a voice note.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
+                Text("Head back and tap any of the three cards to record a voice note.")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.inkSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 32)
+            .padding(.horizontal, 24)
+            .clayCard(fill: palette.surface, cornerRadius: 28, elevated: false)
+            .padding(.horizontal, 24)
 
             Spacer()
         }
@@ -147,57 +192,68 @@ struct JournalView: View {
 }
 
 private struct JournalFilterChip: View {
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let isSelected: Bool
-    let accent: Color
+    let selectedFill: Color
+    let selectedInk: Color
     let action: () -> Void
 
     var body: some View {
+        let palette = ClayPalette(scheme: colorScheme)
         Button(action: action) {
             Text(title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(isSelected ? Color(.systemBackground) : .secondary)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 7)
-                .background(
-                    isSelected ? accent : Color(.secondarySystemGroupedBackground),
-                    in: Capsule()
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(isSelected ? selectedInk : palette.inkSecondary)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 8)
+                .clayPill(
+                    fill: isSelected ? selectedFill : palette.surface,
+                    accentShadow: isSelected ? selectedFill.opacity(0.35) : nil
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ClayPressButtonStyle())
     }
 }
 
 private struct JournalEntryRow: View {
+    @Environment(\.colorScheme) private var colorScheme
     let entry: JournalEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: entry.category.systemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(entry.category.accentColor)
+        let palette = ClayPalette(scheme: colorScheme)
+        let accent = entry.category.accentColor(for: colorScheme)
+        let badge = entry.category.badgeFill(for: colorScheme)
 
-                Text(entry.category.shortTitle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(entry.category.accentColor)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                HStack(spacing: 5) {
+                    Image(systemName: entry.category.systemImage)
+                        .font(.caption2.weight(.bold))
+                    Text(entry.category.shortTitle)
+                        .font(.caption.weight(.bold))
+                }
+                .foregroundStyle(accent)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(badge, in: Capsule())
 
                 if let bristol = entry.bristolScale {
                     Text("Bristol \(bristol)")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(entry.category.accentColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(entry.category.softBackground, in: Capsule())
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(badge.opacity(0.75), in: Capsule())
                 }
 
                 if let severity = entry.severity {
                     Text("Severity \(severity)/5")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(entry.category.accentColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(entry.category.softBackground, in: Capsule())
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(badge.opacity(0.75), in: Capsule())
                 }
 
                 Spacer()
@@ -205,18 +261,18 @@ private struct JournalEntryRow: View {
                 if entry.usedLocalLLM {
                     Image(systemName: "sparkles")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.inkSecondary)
                         .accessibilityLabel("Polished with on-device LLM")
                 }
 
                 Text(entry.createdDate.formatted(date: .omitted, time: .shortened))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             Text(entry.polishedText)
                 .font(.body)
-                .foregroundStyle(.primary)
+                .foregroundStyle(palette.inkPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !entry.tags.isEmpty {
@@ -224,20 +280,17 @@ private struct JournalEntryRow: View {
                     HStack(spacing: 6) {
                         ForEach(entry.tags, id: \.self) { tag in
                             Text(tag)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(palette.inkSecondary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(palette.surfaceInset, in: Capsule())
                         }
                     }
                 }
             }
         }
-        .padding(14)
-        .background(
-            Color(.secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
+        .padding(16)
+        .clayCard(fill: palette.surface, cornerRadius: 22, elevated: false)
     }
 }
